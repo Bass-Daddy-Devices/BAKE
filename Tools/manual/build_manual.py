@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds BAKE's user manual PDF from BAKE_DOCS/manual (guide) and BAKE_DOCS/wiki/nodes (reference).
+"""Builds BAKE's user manual PDF from ../BAKE_DOCS-archive/manual (guide) and ../BAKE_DOCS-archive/wiki/nodes (reference).
 Standard library only; renders Markdown with `gh api markdown` and prints with headless Chrome."""
 import html as htmllib
 import os
@@ -9,7 +9,7 @@ import sys
 # To update this manual for a new BAKE version:
 #   1. Regenerate the node pages:   python3 Tools/wiki/node_pages.py
 #   2. Re-capture the screenshots:  Tools/manual/capture_screenshots.sh
-#   3. Edit the chapters in BAKE_DOCS/manual/guide for anything that changed.
+#   3. Edit the chapters in ../BAKE_DOCS-archive/manual/guide for anything that changed.
 #   4. Build the PDF:               python3 Tools/manual/build_manual.py
 #   5. Zip the PDF together with the DMG for the release.
 # Needs: `gh` logged in; Google Chrome in /Applications; a Debug build in /tmp/bake-dd* (the cover icon).
@@ -121,7 +121,7 @@ import subprocess
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DOCS = os.path.join(ROOT, "BAKE_DOCS")
+DOCS = os.path.normpath(os.path.join(ROOT, "..", "BAKE_DOCS-archive"))
 MANUAL = os.path.join(DOCS, "manual")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
@@ -172,7 +172,7 @@ def build(args):
     title = f"BAKE {version} User Manual"
     chapters = sorted(glob.glob(os.path.join(MANUAL, "guide", "[0-9][0-9]-*.md")))
     if not chapters:
-        fail("no chapters in BAKE_DOCS/manual/guide")
+        fail("no chapters in ../BAKE_DOCS-archive/manual/guide")
     marks, sections, toc, figure_no = [], [], [], 1
     for path in chapters:
         md = open(path).read()
