@@ -2,7 +2,7 @@
 """Builds one wiki page per BAKE node, plus an index, from the code's node catalog.
 
     BAKE_DUMP_CATALOG=/tmp/bake-catalog.json swift test --package-path BakeCore --filter CatalogDumpTests
-    python3 Tools/wiki/node_pages.py /tmp/bake-catalog.json BAKE_DOCS/wiki/nodes
+    python3 Tools/wiki/node_pages.py /tmp/bake-catalog.json ../BAKE_DOCS-archive/wiki/nodes
 
 Pins, controls, ranges, defaults and what's modulatable come from the catalog; the plain-language
 "what it does" and "try" lines come from node-descriptions.json next to this script. The output

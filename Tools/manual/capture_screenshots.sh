@@ -1,9 +1,9 @@
 #!/bin/bash
 # Captures the user manual's screenshots: runs ManualScreenshotTests (Debug, -manualScene) and copies
-# its attachments into BAKE_DOCS/manual/images/. Run from the repository root.
+# its attachments into ../BAKE_DOCS-archive/manual/images/. Run from the repository root.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-IMAGES="${BAKE_MANUAL_IMAGES:-$ROOT/BAKE_DOCS/manual/images}"
+IMAGES="${BAKE_MANUAL_IMAGES:-$ROOT/../BAKE_DOCS-archive/manual/images}"
 RESULT="$(mktemp -d)/shots.xcresult"
 EXPORT="$(mktemp -d)"
 mkdir -p "$IMAGES"

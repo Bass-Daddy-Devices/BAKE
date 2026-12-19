@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Exports BAKE's wiki (BAKE_DOCS/wiki) as a GitHub wiki: flat pages, GitHub links, a sidebar.
+"""Exports BAKE's wiki (../BAKE_DOCS-archive/wiki) as a GitHub wiki: flat pages, GitHub links, a sidebar.
 
-    python3 Tools/wiki/export_github_wiki.py BAKE_DOCS/wiki /tmp/bake-github-wiki
+    python3 Tools/wiki/export_github_wiki.py ../BAKE_DOCS-archive/wiki /tmp/bake-github-wiki
 
 Only the wiki is public; the other knowledge-base documents (decisions, PRD, roadmap, plans,
 reports) are not. Links to them keep their text and lose the link, and anything between
