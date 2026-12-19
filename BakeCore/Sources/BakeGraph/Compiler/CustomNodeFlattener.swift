@@ -151,7 +151,7 @@ enum CustomNodeFlattener {
                 id: mapped(node.id), kind: node.kind,
                 position: CanvasPoint(x: instance.position.x + node.position.x - originX, y: instance.position.y + node.position.y - originY),
                 parameters: node.parameters, modulated: node.modulated, modulationTrims: node.modulationTrims,
-                assetID: node.assetID, outputFolder: node.outputFolder
+                assetID: node.assetID, outputFolder: node.outputFolder, pinnedParameters: node.pinnedParameters
             )
             // Each control the instance has: its value set on the inner parameter, and its
             // modulation pin passed through with the instance's trim.

@@ -49,6 +49,23 @@ struct PinnedParametersTests {
         #expect(reread.nodes[index].pinnedParameters == ["q", "cutoff"])
     }
 
+    @Test func groupingAndUngroupingKeepsPins() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: CanvasPoint())
+        let lfo = project.addNode(.lfo, at: CanvasPoint(x: -300))
+        let index = try #require(project.nodes.firstIndex { $0.id == filters })
+        project.nodes[index].setPinnedOnCard("q", true)
+        project.nodes[index].setPinnedOnCard("cutoff", true)
+        let grouped = project.groupNodes([filters, lfo])
+        let custom = try #require(grouped)
+        #expect(project.customNodes.first?.nodes.first { $0.id == filters }?.pinnedParameters == ["q", "cutoff"])
+
+        let restored = project.ungroup(custom)
+        #expect(restored.contains(filters))
+        #expect(project.nodes.first { $0.id == filters }?.pinnedParameters == ["q", "cutoff"])
+        #expect(project.nodes.first { $0.id == lfo }?.pinnedParameters == [])
+    }
+
     /// Edits only reach the document (one undo step) when the project compares unequal.
     @Test func pinningChangesTheDocument() throws {
         var project = ProjectFile()
