@@ -13,3 +13,5 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md): what BAKE is looking for, how to add 
 - No code from GPL, LGPL or AGPL projects.
 
 **Style:** Swift 6, Swift Testing, `@Observable` (no Combine), 4-space indentation, comments only where the code isn't obvious, matching the surrounding code. C++20 kernels in `bake::dsp`, `noexcept`, no allocation in per-sample loops.
+
+**Docs:** V2 truth is `docs/v2/` + shipped code. The frozen V1 archive (`BAKE_DOCS/` or `../BAKE_DOCS-archive/`) is on-demand reference only — read it only when explicitly asked, never as current truth.
