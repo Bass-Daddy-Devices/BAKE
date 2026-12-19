@@ -1,6 +1,8 @@
 # BAKE
 
-**BAKE is an offline, node-based audio workstation for resampling on macOS.** Wire nodes into a patch, then bake it to a file. Nothing runs in real time, so every node can look at the whole sound, take as long as it needs, and use the GPU: whole-file analysis, look-ahead, heavy spectral work, batch processing of entire folders.
+**NORMAL IS NOT ALLOWED**
+
+**BAKE is an offline, node-based audio workstation for resampling on macOS.** Wire nodes into a patch, then bake it to a file. Nothing runs in real time, so every node can look at the whole sound, take as long as it needs, and use the GPU: whole-file analysis, look-ahead, heavy spectral work, batch processing of entire folders.Think of real-time audio like a stir-fry: you constantly watch it, taste-test it, and tweak it on the fly while trying not to burn the CPU. **BAKE is like a cake:** you meticulously wire your ingredients together, put it in the Metal GPU oven, and let it render something physically impossible to cook in real time.
 
 - **75 nodes:** filters, distortion and dynamics; time effects (delay, reverb, granular, beat repeat, stutter, step FX, stretch); spectral nodes (vocoder, spectral resynthesis, fractal filter, OTFT compressor); wavetables for Serum and Vital; routing; and modulation (LFOs, envelopes, followers, clocks, logic).
 - **Batch processing:** run a patch over a folder, slices of a long recording, or chunks caught at each trigger; sort, split, layer, average, scatter, conform to one tempo and key; one file per input.
@@ -36,15 +38,15 @@ Releases are made by the maintainer with `scripts/release.sh` (it needs the proj
 
 ## How it's built
 
-| Part | What it does |
-|---|---|
-| `BakeCore/Sources/BakeGraph` | The document model, node catalog, editing, and the graph compiler |
-| `BakeCore/Sources/BakeDSP` | C++20 DSP kernels |
-| `BakeCore/Sources/BakeGPU` | Metal compute kernels |
-| `BakeCore/Sources/BakeRender` | The render engine: one processor per node kind |
-| `BakeCore/Sources/BakeCanvas` | The SwiftUI node editor |
-| `BakeCore/Sources/BakeSession` | Baking, previews, batches and file access |
-| `BAKE/` | The app |
+| Part                           | What it does                                                      |
+| ------------------------------ | ----------------------------------------------------------------- |
+| `BakeCore/Sources/BakeGraph`   | The document model, node catalog, editing, and the graph compiler |
+| `BakeCore/Sources/BakeDSP`     | C++20 DSP kernels                                                 |
+| `BakeCore/Sources/BakeGPU`     | Metal compute kernels                                             |
+| `BakeCore/Sources/BakeRender`  | The render engine: one processor per node kind                    |
+| `BakeCore/Sources/BakeCanvas`  | The SwiftUI node editor                                           |
+| `BakeCore/Sources/BakeSession` | Baking, previews, batches and file access                         |
+| `BAKE/`                        | The app                                                           |
 
 ## License
 
@@ -61,3 +63,22 @@ Copyright © 2026 Chris Connelly and BAKE contributors. Each contributor keeps t
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. There is no CLA: you keep your copyright, your work is released under the same MIT License as the rest of BAKE, and you sign off each commit (`git commit -s`).
+
+## FAQ
+
+**Was this "vibe coded"?**  
+**No.** Did I use an AI coding agent / assistant? **Absolutely.**
+
+In 2026, if you are building ambitious, bare-metal tools like this—wiring up custom C++20 DSP, Metal compute shaders, unified memory buffers, and 256x oversampling without heavy third-party frameworks—and _not_ using an AI coding assistant as a force multiplier, you are insane.
+
+You can’t "vibe code" phase-coherent spectral math or debug Metal synchronization hazards without knowing what you're doing under the hood, **and** I couldn't have built BAKE at this scale or speed without Claude in the passenger seat. I strongly believe in giving credit where credit is due, so I proudly rock the `Co-authored-by: Claude` attribution in my commits.
+
+If certain purist communities or subreddits want to gatekeep open-source projects over that, so be it. BAKE is free, open source, and built for people who care about pushing audio math past normal limits—not arguing about how the keyboard got pressed.
+
+**Why not ARA?**
+
+ARA (Audio Random Access) is great for linear timeline pitch-correction like Melodyne, where a plugin reads a single audio clip inside a DAW track and writes it back in place. BAKE is built around non-linear, multi-input batch workflows: feeding entire folders of samples into one patch, slicing 10-minute "mud-pie" recordings into dozens of individual hits, conforming multiple files to a single key/tempo, and exporting .wt wavetables for Serum and Vital. Trying to cram whole-folder batch routing, multi-file outputs, and heavy Metal GPU compute pools inside a host DAW’s ARA sandbox creates massive host-specific bugs and artificial memory limits. Keeping BAKE standalone gives it full, unrestricted access to Apple Silicon’s unified memory and GPU without fighting DAW sandboxes.
+
+**Are there any plans for a DAW-friendly (VST3 / AU) version?**
+
+No—and that’s by design. Making a VST3 or AU version means obeying real-time audio buffer deadlines, which immediately breaks the #1 rule of BAKE: normal is not allowed. You simply cannot run a 16,000-band OTFT compressor, 256x oversampling, and heavy Metal GPU compute shaders inside a live 64-sample DAW mixer buffer without melting your CPU. Think of BAKE like a dedicated hardware sound-design lab sitting next to your DAW—you cook up your wildest resamples, slices, and Serum/Vital wavetables inside BAKE, and drag the finished files straight into your arrangement.
