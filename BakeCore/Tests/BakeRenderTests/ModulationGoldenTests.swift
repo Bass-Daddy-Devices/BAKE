@@ -67,7 +67,8 @@ struct ModulationGoldenTests {
         return cases
     }()
 
-    private func fingerprint(_ test: Case) async throws -> UInt64 {
+    /// `migratedFrom`: save the patch at that schema and open it again (the real decode-and-migrate path) first.
+    private func fingerprint(_ test: Case, migratedFrom schema: Int? = nil) async throws -> UInt64 {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("source.wav")
@@ -97,6 +98,10 @@ struct ModulationGoldenTests {
             graph.connect(vca, to: bake)
         } else {
             graph.project.edges.append(Edge(from: PinRef(node: node, pin: test.outPin), to: PinRef(node: bake, pin: "in")))
+        }
+        if let schema {
+            graph.project = try reopened(graph.project, at: schema)
+            try #require(graph.project.nodes.contains { !$0.pinnedParameters.isEmpty }, "the migration didn't run")
         }
         let urls = [sourceAsset: file]
         let request = RenderRequest(plan: try compile(graph.project, assetURLs: urls), assetURLs: urls, outputDirectory: output, chunkFrames: 777)
@@ -188,5 +193,54 @@ struct ModulationGoldenTests {
         let test = try #require(Self.cases.first { $0.name == name })
         let actual = try await fingerprint(test)
         #expect(actual == Self.expected[name], "\(name) changed sound: \(actual)")
+    }
+
+    private func reopened(_ project: ProjectFile, at schema: Int) throws -> ProjectFile {
+        var saved = project
+        saved.schemaVersion = schema
+        return try ProjectPackage.project(from: ProjectPackage.fileWrapper(for: saved))
+    }
+
+    /// Schema 12 gives every V1 document its card pins on open; what it renders must not move a bit.
+    @Test(arguments: cases.map(\.name))
+    func schema11DocumentsKeepTheirBitsAfterMigration(name: String) async throws {
+        let test = try #require(Self.cases.first { $0.name == name })
+        let actual = try await fingerprint(test, migratedFrom: 11)
+        #expect(actual == Self.expected[name], "\(name) changed sound after migration: \(actual)")
+    }
+
+    /// The cases above have no custom node. Audio → [Macro → Filters (Cutoff), Q promoted] → Bake, with the instance's
+    /// controls set: migrated (pins on the instance and inside) it renders the same samples as before, whole or in
+    /// 777-frame chunks.
+    @Test func schema11CustomNodesKeepTheirSamplesAfterMigration() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var patch = Patch()
+        try patch.source(sourceAsset, channels: 2, frames: 24_000, in: directory)
+        let audio = patch.graph.add(.audio, NodeCatalog.defaultParameters(for: .audio), asset: sourceAsset)
+        let macro = patch.graph.add(.macro, NodeCatalog.defaultParameters(for: .macro))
+        let filters = patch.graph.add(.filters, NodeCatalog.defaultParameters(for: .filters), modulated: ["cutoff"])
+        patch.wire(audio, "out", to: filters)
+        patch.wire(macro, "out1", to: filters, NodeCatalog.modulationPinID(for: "cutoff"))
+        patch.bake("main", from: filters)
+        patch.graph.project.setPromoted("q", of: filters, true)
+        let grouped = patch.graph.project.groupNodes([macro, filters], name: "Tone")
+        let custom = try #require(grouped)
+        patch.graph.project.setParameter("macro.1", of: custom, to: .number(0.7))
+        patch.graph.project.setParameter(CustomNodeDefinition.promotedParameter("q", of: filters), of: custom, to: .number(4))
+
+        let before = try await patch.render(in: directory, chunkFrames: 777)
+        var migrated = patch
+        migrated.graph.project = try reopened(patch.graph.project, at: 11)
+        let card = try #require(migrated.graph.project.nodes.first { $0.id == custom })
+        #expect(card.pinnedParameters == ["macro.1", CustomNodeDefinition.promotedParameter("q", of: filters)])
+        #expect(migrated.graph.project.customNodes.first?.nodes.first { $0.id == filters }?.pinnedParameters.isEmpty == false)
+
+        let after = try await migrated.render(in: directory.appendingPathComponent("migrated"), chunkFrames: 777)
+        let whole = try await migrated.render(in: directory.appendingPathComponent("whole"), chunkFrames: 1 << 20)
+        let samples = try #require(before["main"])
+        #expect(!samples.isEmpty && samples.contains { $0.contains { $0 != 0 } })
+        #expect(after["main"] == samples)
+        #expect(whole["main"] == samples)
     }
 }
