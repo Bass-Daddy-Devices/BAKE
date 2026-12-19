@@ -5,7 +5,7 @@ import Testing
 struct ProjectPackageTests {
     @Test func newProjectUsesCurrentSchemaVersion() {
         #expect(ProjectFile().schemaVersion == ProjectFile.currentSchemaVersion)
-        #expect(ProjectFile.currentSchemaVersion == 11)
+        #expect(ProjectFile.currentSchemaVersion == 12)
     }
 
     @Test func roundTripsThroughFileWrapper() throws {

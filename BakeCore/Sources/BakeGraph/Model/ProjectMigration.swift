@@ -56,6 +56,18 @@ enum ProjectMigration {
         }
     }
 
+    /// v12: V2 cards show only pinned controls. A saved node keeps the card it had in V1, its Page 1
+    /// (`.macro`) controls, hidden-by-condition ones included so the card can still show them when the condition
+    /// holds. A custom node pins its Macros and promoted controls; one found inside a definition (only possible in a
+    /// hand-edited file) has no controls to pin. Layout only: nothing that renders reads the pins.
+    private static func pinLegacyCardControls(_ nodes: inout [Node], in project: ProjectFile, customInstances: Bool) {
+        for index in nodes.indices where nodes[index].pinnedParameters.isEmpty {
+            let node = nodes[index]
+            guard node.kind != .custom || customInstances else { continue }
+            nodes[index].pinnedParameters = NodeCatalog.parameters(of: node, in: project).filter { $0.role == .macro }.map(\.id)
+        }
+    }
+
     static func migrate(_ project: inout ProjectFile) {
         if project.schemaVersion <= 10 {
             moveConcatenateWires(nodes: project.nodes, edges: &project.edges)
@@ -66,6 +78,14 @@ enum ProjectMigration {
         if project.schemaVersion <= 9 {
             moveSwitchesToFanOut(&project.nodes)
             for index in project.customNodes.indices { moveSwitchesToFanOut(&project.customNodes[index].nodes) }
+        }
+        // After the Switch step, so each node's card is read for the kind it now has.
+        if project.schemaVersion <= 11 {
+            let source = project
+            pinLegacyCardControls(&project.nodes, in: source, customInstances: true)
+            for index in project.customNodes.indices {
+                pinLegacyCardControls(&project.customNodes[index].nodes, in: source, customInstances: false)
+            }
         }
         for rule in frozenDefaults where project.schemaVersion <= rule.upTo {
             for index in project.nodes.indices

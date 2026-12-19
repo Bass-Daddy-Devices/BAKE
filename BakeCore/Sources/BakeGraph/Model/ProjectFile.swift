@@ -44,7 +44,7 @@ public struct AssetReference: Identifiable, Hashable, Codable, Sendable {
 /// Root of a `.bake` package's `project.json`.
 public struct ProjectFile: Codable, Equatable, Sendable {
     /// Bump on breaking format changes; older files are migrated forward on load.
-    public static let currentSchemaVersion = 11
+    public static let currentSchemaVersion = 12
 
     public var schemaVersion: Int
     public var settings: ProjectSettings
