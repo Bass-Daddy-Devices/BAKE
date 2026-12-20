@@ -57,6 +57,7 @@ struct NodeCardView: View, Equatable {
             && lhs.summary == rhs.summary && lhs.isSummaryStale == rhs.isSummaryStale
             && lhs.inputSummaries == rhs.inputSummaries && lhs.outputSummaries == rhs.outputSummaries
             && lhs.definition == rhs.definition && lhs.isFileMissing == rhs.isFileMissing && lhs.node.ports == rhs.node.ports && lhs.node.promoted == rhs.node.promoted
+            && lhs.node.pinnedParameters == rhs.node.pinnedParameters
     }
 
     private var title: String { definition?.name ?? node.kind.title }
