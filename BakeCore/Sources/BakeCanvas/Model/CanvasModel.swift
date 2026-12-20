@@ -225,7 +225,7 @@ public final class CanvasModel {
         let anchorIsOutput = detached != nil || definition.direction == .output
         var candidates: Set<PinRef> = []
         for node in base.nodes {
-            for other in NodeCatalog.pins(of: node, in: project).map({ PinRef(node: node.id, pin: $0.id) }) {
+            for other in NodeLayout.ports(of: node, in: project).map({ PinRef(node: node.id, pin: $0.pin.id) }) {
                 let rejection = anchorIsOutput
                     ? base.checkConnection(from: anchor, to: other)
                     : base.checkConnection(from: other, to: anchor)

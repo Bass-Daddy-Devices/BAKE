@@ -52,7 +52,8 @@ import Testing
 /// V2: a ticked control's `mod.<param>` pin is hidden while a modulator drives it.
 @MainActor
 struct HiddenPinTests {
-    /// Filters with Resonance then Cutoff ticked (`mod.q` above `mod.cutoff`), and an unassigned LFO modulator.
+    /// Filters with Cutoff and Resonance ticked (spawned pins sort by name: `mod.cutoff` above `mod.q`),
+    /// and an unassigned LFO modulator.
     private struct Rig {
         var project: ProjectFile
         let filters: NodeID
@@ -97,13 +98,13 @@ struct HiddenPinTests {
 
     @Test func pinsAModulatorDrivesHideAndThePinsBelowMoveUp() throws {
         var r = try rig()
-        let before = try #require(NodeLayout.anchor(of: "mod.q", on: try r.node, in: r.project))
-        try r.project.assign(PinRef(node: r.modulator, pin: "out1"), to: r.filters, parameter: "q")
+        let before = try #require(NodeLayout.anchor(of: "mod.cutoff", on: try r.node, in: r.project))
+        try r.project.assign(PinRef(node: r.modulator, pin: "out1"), to: r.filters, parameter: "cutoff")
         let node = try r.node
-        #expect(NodeLayout.hiddenPins(of: node, in: r.project) == ["mod.q"])
-        #expect(!ids(node, r.project).contains("mod.q"))
-        #expect(NodeLayout.anchor(of: "mod.q", on: node, in: r.project) == nil)
-        #expect(NodeLayout.anchor(of: "mod.cutoff", on: node, in: r.project) == before, "Cutoff's pin moves up into Resonance's row")
+        #expect(NodeLayout.hiddenPins(of: node, in: r.project) == ["mod.cutoff"])
+        #expect(!ids(node, r.project).contains("mod.cutoff"))
+        #expect(NodeLayout.anchor(of: "mod.cutoff", on: node, in: r.project) == nil)
+        #expect(NodeLayout.anchor(of: "mod.q", on: node, in: r.project) == before, "Resonance's pin moves up into Cutoff's row")
         #expect(NodeLayout.portRows(of: node, in: r.project) == 2)
     }
 

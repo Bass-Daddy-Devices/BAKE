@@ -22,9 +22,10 @@ public enum NodeLayout {
     public static let pinRadius: CGFloat = 6
 
     /// Inputs on the left (fixed pins, then spawned modulation pins), outputs on the right; each
-    /// side fills rows from the top.
+    /// side fills rows from the top. Pins a modulator drives aren't shown (`hiddenPins`).
     public static func ports(of node: Node, in project: ProjectFile) -> [PortSlot] {
-        let pins = NodeCatalog.pins(of: node, in: project)
+        let hidden = hiddenPins(of: node, in: project)
+        let pins = NodeCatalog.pins(of: node, in: project).filter { !hidden.contains($0.id) }
         let inputs = pins.filter { $0.direction == .input }
         let outputs = pins.filter { $0.direction == .output }
         return inputs.enumerated().map { PortSlot(pin: $1, side: .left, row: $0) }
@@ -32,9 +33,18 @@ public enum NodeLayout {
     }
 
     public static func portRows(of node: Node, in project: ProjectFile) -> Int {
-        let pins = NodeCatalog.pins(of: node, in: project)
-        let inputs = pins.count { $0.direction == .input }
-        return max(inputs, pins.count - inputs, 1)
+        let slots = ports(of: node, in: project)
+        let inputs = slots.count { $0.side == .left }
+        return max(inputs, slots.count - inputs, 1)
+    }
+
+    /// V2: a ticked control's `mod.<param>` pin is hidden while a modulator drives it. A canvas wire
+    /// keeps it shown (a pin can't have both), and so does having nothing connected, so it can be wired.
+    public static func hiddenPins(of node: Node, in project: ProjectFile) -> Set<PinID> {
+        guard !project.modulationEdges.isEmpty else { return [] }
+        return Set(node.modulated.map(NodeCatalog.modulationPinID(for:)).filter {
+            project.modulationEdge(into: PinRef(node: node.id, pin: $0)) != nil
+        })
     }
 
     /// A pin's centre in world coordinates. `Node.position` is the card's top-left corner.
