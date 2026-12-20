@@ -18,7 +18,7 @@ in the persistent Right Inspector and pins at most 1–3 controls per card.
 | `ModulationPage`: tick a param to spawn a `mod.<param>` pin, then settings below | `ParameterControls.swift` (`ModulationPage`) | Inspector **Modulation** section: assign modulator without spawning card pins; settings live in the Inspector **Settings** section, no flip needed |
 | Control wires on the main canvas for modulation (e.g. Macro → `mod.q`) | Node graphs in `.bake` documents | Active Mods Dock (bottom-right): drag a Mod diamond onto a card or Inspector slider. Follower nodes use the Studio's `Tap Audio From` dropdown — zero wires on the main canvas |
 | Modulator sub-patches inline on the main graph | Node graphs | Modulation Studio pop-out: one focused `WorkspaceView` per modulator; `Macro` nodes inside surface as top-level Inspector dials |
-| `role: .macro` = "shows on card" | `BakeGraph/Catalog/NodeDefinition.swift` (`ParameterRole`) | Migration populates `pinnedParameters` from legacy `.macro` roles once (Schema 11); newly created V2 nodes start clean |
+| `role: .macro` = "shows on card" | `BakeGraph/Catalog/NodeDefinition.swift` (`ParameterRole`) | Migration populates `pinnedParameters` from legacy `.macro` roles once (Schema 12); newly created V2 nodes start clean |
 
 ## Data-model changes (Phase 1, before any canvas work)
 
