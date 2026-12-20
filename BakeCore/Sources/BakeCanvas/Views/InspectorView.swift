@@ -102,7 +102,7 @@ private struct InspectorRow: View {
 }
 
 /// Inside a custom node: which of this card's controls also show on the custom node, as its own.
-struct PromoteSection: View {
+private struct PromoteSection: View {
     let node: Node
     @Binding var project: ProjectFile
 

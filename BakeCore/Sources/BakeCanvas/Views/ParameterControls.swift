@@ -427,52 +427,6 @@ extension MacroPage {
     }
 }
 
-/// Page 2: tick parameters to spawn modulation pins, then the node's settings.
-struct ModulationPage: View {
-    let node: Node
-    @Binding var project: ProjectFile
-    let model: CanvasModel
-    /// Last-bake summaries of what is wired into this node's inputs, for the modulation lanes.
-    var inputSummaries: [PinID: NodeSummary] = [:]
-
-    var body: some View {
-        // Controls a setting has switched off (e.g. Rate on a Clock-synced LFO) are left out; their values stay.
-        let shown = NodeCatalog.visibleParameters(of: node, in: project)
-        let modulatable = shown.filter(\.isModulatable)
-        let settings = shown.filter { $0.role == .setting }
-        let values = NodeCatalog.resolvedParameters(of: node, in: project)
-        VStack(alignment: .leading, spacing: 6) {
-            if model.isEditingInside, ProjectFile.canPromote(node.kind) {
-                PromoteSection(node: node, project: $project)
-                Divider()
-            }
-            Text("Modulation").font(.caption).foregroundStyle(.secondary)
-            if modulatable.isEmpty {
-                Text("Nothing to modulate").font(.caption).foregroundStyle(.tertiary)
-            }
-            ForEach(modulatable, id: \.id) { parameter in
-                Toggle(parameter.name, isOn: Binding(
-                    get: { node.modulated.contains(parameter.id) },
-                    set: { isOn in $project.edit { $0.setModulated(parameter.id, of: node.id, isOn) } }
-                ))
-                .toggleStyle(.checkbox)
-                .font(.caption)
-            }
-            if !settings.isEmpty {
-                Divider()
-                Text("Settings").font(.caption).foregroundStyle(.secondary)
-                ForEach(settings, id: \.id) { parameter in
-                    ParameterControl(
-                        parameter: parameter, value: values[parameter.id], node: node.id, project: $project, model: model,
-                        modulation: ControlModulation.of(parameter.id, on: node, inputs: inputSummaries)
-                    )
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// What a modulated control shows under itself (see `ModulationLane`).
 struct ControlModulation: Equatable {
     let trim: Double
