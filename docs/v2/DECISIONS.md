@@ -9,6 +9,14 @@ tags:
 
 One entry per decision. Each entry is the source of truth that [PRD](./PRD.md) and the [wiki](./wiki/OVERVIEW.md) cite. To reverse a decision, add a new entry that supersedes the old one — don't edit history.
 
+## D-083 — Modulators are custom nodes off the canvas; schema stays 12 (2026-12-19)
+
+Decided with the owner; design in [specs](./specs/2026-12-19-modulators-design.md), plan in [plans](./plans/2026-12-19-modulators-plan.md).
+
+- **Model.** A modulator is a `.custom` node in `ProjectFile.modulators`, using a `CustomNodeDefinition` with `kind: .modulation`. Its assignments (`outK → target.mod.<param>`) and audio taps (`canvas out → inK`) are ordinary `Edge`s in `ProjectFile.modulationEdges`, never drawn. Trims stay on the target node; a pin has one source, wire or modulator.
+- **Compile.** `CustomNodeFlattener` adds modulators and their edges to the graph before flattening, so they render exactly as the same rig wired on the canvas (proven bit for bit). `Scheduler` and `ParameterSignal` are untouched.
+- **Schema 12, no bump.** Nothing shipped at 12, and the new fields decode as empty; documents without modulators save byte-for-byte as before. v1.0.0 already refuses schema-12 files.
+
 ## D-082 — V1 ships as a Developer ID DMG with Sparkle updates (2026-11-18)
 
 Decided with the owner; design and plan in [plans](./plans/2026-11-18-v1-installer-and-updates-design.md). Resolves the distribution question left open since [D-002](#d-002--design-as-if-sandboxed-2026-10-09).
