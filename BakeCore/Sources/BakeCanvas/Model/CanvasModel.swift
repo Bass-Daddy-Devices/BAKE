@@ -3,12 +3,6 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// Which face of a node card is showing. UI state only — not saved.
-public enum NodePage: Sendable {
-    case macro
-    case modulation
-}
-
 /// How a pin draws while a wire is being dragged.
 public enum PinHighlight: Sendable {
     case normal
@@ -50,7 +44,6 @@ public final class CanvasModel {
     /// A wire begun without dragging (VoiceOver, keyboard): the pin activated first, waiting for its other end.
     public private(set) var wireStart: PinRef?
 
-    private var pages: [NodeID: NodePage] = [:]
     private var draggedNodes: Set<NodeID> = []
     private var dragTranslation: CGSize = .zero
     private var parameterEdit: (node: NodeID, parameter: ParameterID, value: ParameterValue)?
@@ -79,16 +72,6 @@ public final class CanvasModel {
             shown.removeEdge(detached)
         }
         return shown
-    }
-
-    // MARK: Pages
-
-    public func page(of node: NodeID) -> NodePage {
-        pages[node] ?? .macro
-    }
-
-    public func flip(_ node: NodeID) {
-        pages[node] = page(of: node) == .macro ? .modulation : .macro
     }
 
     // MARK: Selection
@@ -134,7 +117,6 @@ public final class CanvasModel {
         let removable = selection.filter { id in project.node(id).map { ![.customInput, .customOutput].contains($0.kind) } ?? false }
         if !removable.isEmpty {
             project.removeNodes(removable)
-            for node in removable { pages[node] = nil }
         }
         clearSelection()
     }
@@ -225,7 +207,7 @@ public final class CanvasModel {
         let anchorIsOutput = detached != nil || definition.direction == .output
         var candidates: Set<PinRef> = []
         for node in base.nodes {
-            for other in NodeCatalog.pins(of: node, in: project).map({ PinRef(node: node.id, pin: $0.id) }) {
+            for other in NodeLayout.ports(of: node, in: project).map({ PinRef(node: node.id, pin: $0.pin.id) }) {
                 let rejection = anchorIsOutput
                     ? base.checkConnection(from: anchor, to: other)
                     : base.checkConnection(from: other, to: anchor)
@@ -301,11 +283,6 @@ public final class CanvasModel {
     public func nudgeSelection(dx: Double, dy: Double, in project: inout ProjectFile) {
         guard !selection.isEmpty else { return }
         project.moveNodes(selection, byX: dx * 24, y: dy * 24)
-    }
-
-    /// Space: the selected cards flip between their pages.
-    public func flipSelection() {
-        for node in selection { flip(node) }
     }
 
     // MARK: Adding and zooming

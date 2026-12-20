@@ -18,9 +18,15 @@ struct InspectorView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(sections.title).font(.headline)
                         section("Parameters", sections.parameters, node: node, values: values)
+                        Divider()
+                        modulationSection(sections.modulation, node: node)
                         if !sections.settings.isEmpty {
                             Divider()
                             section("Settings", sections.settings, node: node, values: values)
+                        }
+                        if model.isEditingInside, ProjectFile.canPromote(node.kind) {
+                            Divider()
+                            PromoteSection(node: node, project: $project)
                         }
                     }
                     .padding(12)
@@ -33,6 +39,24 @@ struct InspectorView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inspector")
+    }
+
+    /// Page 2's ticks (V1 wiring): ticking adds the control's `mod.<param>` pin; unticking removes its wire.
+    @ViewBuilder
+    private func modulationSection(_ rows: [InspectorSections.ModulationRow], node: Node) -> some View {
+        Text("Modulation").font(.caption).foregroundStyle(.secondary)
+        if rows.isEmpty {
+            Text("Nothing to modulate").font(.caption).foregroundStyle(.tertiary)
+        }
+        ForEach(rows, id: \.parameter.id) { row in
+            Toggle(row.parameter.name, isOn: Binding(
+                get: { row.isModulated },
+                set: { isOn in $project.edit { $0.setModulated(row.parameter.id, of: node.id, isOn) } }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.caption)
+            .accessibilityIdentifier("modulate.\(row.parameter.id)")
+        }
     }
 
     @ViewBuilder
@@ -74,5 +98,26 @@ private struct InspectorRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.\(row.parameter.id)")
+    }
+}
+
+/// Inside a custom node: which of this card's controls also show on the custom node, as its own.
+private struct PromoteSection: View {
+    let node: Node
+    @Binding var project: ProjectFile
+
+    var body: some View {
+        let parameters = NodeCatalog.definition(for: node.kind).parameters.filter { $0.role != .hidden }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("On the Custom Node").font(.caption).foregroundStyle(.secondary)
+            ForEach(parameters, id: \.id) { parameter in
+                Toggle(parameter.name, isOn: Binding(
+                    get: { node.promoted?.contains(parameter.id) == true },
+                    set: { isOn in $project.edit { $0.setPromoted(parameter.id, of: node.id, isOn) } }
+                ))
+                .toggleStyle(.checkbox)
+                .font(.caption)
+            }
+        }
     }
 }

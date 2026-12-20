@@ -68,15 +68,12 @@ final class ManualScreenshotTests: XCTestCase {
         save(app.windows.firstMatch.screenshot(), as: "node-search")
     }
 
-    @MainActor func testCardFrontAndPage2() {
+    @MainActor func testCardFront() {
         let app = launch(scene: "card")
         zoomTwice(app)
         let card = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         save(card.screenshot(), as: "card-front")
-        card.descendants(matching: .any)["flip"].firstMatch.click()
-        sleep(1)
-        save(card.screenshot(), as: "card-page2")
     }
 
     @MainActor func testClockBatchAndGroup() {

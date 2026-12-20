@@ -191,7 +191,7 @@ struct CanvasModelTests {
         #expect(f.document.project.node(f.filters)?.modulationTrims["cutoff"] == -0.5)
     }
 
-    // MARK: Selection, deletion, pages, adding
+    // MARK: Selection, deletion, adding
 
     @Test func deletingTheSelectionRemovesNodesAndTheirWires() {
         let f = fixture()
@@ -272,18 +272,6 @@ struct CanvasModelTests {
         let before = f.document.project.node(ids[ids.count - 1])?.position
         f.document.edit { model.nudgeSelection(dx: 1, dy: -1, in: &$0) }
         #expect(f.document.project.node(ids[ids.count - 1])?.position == CanvasPoint(x: (before?.x ?? 0) + 24, y: (before?.y ?? 0) - 24))
-        model.flipSelection()
-        #expect(model.page(of: ids[ids.count - 1]) == .modulation)
-    }
-
-    @Test func flippingTogglesTheVisiblePage() {
-        let f = fixture()
-        let model = CanvasModel()
-        #expect(model.page(of: f.filters) == .macro)
-        model.flip(f.filters)
-        #expect(model.page(of: f.filters) == .modulation)
-        model.flip(f.filters)
-        #expect(model.page(of: f.filters) == .macro)
     }
 
     @Test func addedNodesAppearAtTheViewCentreSelectedAndCascade() {

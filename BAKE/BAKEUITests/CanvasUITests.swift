@@ -57,6 +57,20 @@ final class CanvasUITests: XCTestCase {
         XCTAssertTrue(card.sliders["Cutoff"].waitForNonExistence(timeout: 2), "undo didn't take Cutoff off the card")
     }
 
+    /// V2: cards don't flip. No P1/P2 button, and Space on a selected card shows no Page 2.
+    @MainActor
+    func testCardsDoNotFlip() {
+        let app = launchWithNewDocument()
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        XCTAssertFalse(card.buttons["flip"].exists, "the card still has a flip button")
+        select(card, titled: "Filters")
+        app.typeKey(" ", modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(card.checkBoxes.count, 0, "Space showed Page 2's ticks on the card")
+    }
+
     /// Pans the 100-node stress graph: a crash check for big graphs. Not a performance benchmark —
     /// XCTest walks every card's accessibility tree on each scroll and dominates the main thread;
     /// measure with the app's `-bakeBenchmark` launch argument instead (see WorkspaceView).
@@ -111,11 +125,11 @@ final class CanvasUITests: XCTestCase {
         addNode("Filters", from: "Effects", in: app)
         let card = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 2))
-        card.buttons["flip"].click()
-        // The card body flips over 0.35 s; a click during the turn lands on the moving face.
-        Thread.sleep(forTimeInterval: 1)
-        card.checkBoxes["Cutoff"].click()
-        XCTAssertEqual(card.checkBoxes["Cutoff"].value as? Int, 1, "checkbox click did not toggle")
+        select(card, titled: "Filters")
+        let tick = app.descendants(matching: .any)["inspector"].firstMatch.checkBoxes["modulate.cutoff"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 2))
+        tick.click()
+        XCTAssertEqual(tick.value as? Int, 1, "checkbox click did not toggle")
 
         let pin = app.descendants(matching: .any)["pin.mod.cutoff"].firstMatch
         XCTAssertTrue(pin.waitForExistence(timeout: 2))
@@ -219,7 +233,7 @@ final class CanvasUITests: XCTestCase {
         animate.click()
     }
 
-    /// Owner report: modulation gave no feedback. Ticking a parameter on Page 2 puts a lane under its
+    /// Owner report: modulation gave no feedback. Ticking a parameter in the Inspector puts a lane under its
     /// control, before any bake, showing where the modulation can take it.
     @MainActor
     func testTickingAParameterShowsItsModulationLane() {
@@ -229,10 +243,7 @@ final class CanvasUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         XCTAssertFalse(card.descendants(matching: .any)["modulation.cutoff"].exists)
         select(card, titled: "Filters")
-        card.buttons["flip"].click()
-        // The card body flips over 0.35 s; a click during the turn lands on the moving face.
-        Thread.sleep(forTimeInterval: 1)
-        let cutoff = card.checkBoxes["Cutoff"]
+        let cutoff = app.descendants(matching: .any)["inspector"].firstMatch.checkBoxes["modulate.cutoff"]
         XCTAssertTrue(cutoff.waitForExistence(timeout: 2))
         cutoff.click()
         let lane = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["modulation.cutoff"]
@@ -249,24 +260,22 @@ final class CanvasUITests: XCTestCase {
         return false
     }
 
-    /// Product-owner report: settings on Page 2 of every node did nothing.
+    /// Product-owner report: settings on Page 2 of every node did nothing (now in the Inspector).
     @MainActor
-    func testPageTwoSettingsChange() {
+    func testSettingsChangeInTheInspector() {
         let app = launchWithNewDocument()
         addNode("Flanger", from: "Effects", in: app)
         let card = app.descendants(matching: .any)["node.flanger"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 2))
-        card.buttons["flip"].click()
-        Thread.sleep(forTimeInterval: 1)
-
-        // Feedback Polarity is the card's first menu; its label is a separate text, not the menu's.
-        let polarity = card.popUpButtons.element(boundBy: 0)
+        select(card, titled: "Flanger")
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        let polarity = inspector.descendants(matching: .any)["row.feedbackPolarity"].popUpButtons.firstMatch
         XCTAssertTrue(polarity.waitForExistence(timeout: 2))
         polarity.click()
         app.menuItems["Negative"].firstMatch.click()
         XCTAssertEqual(polarity.value as? String, "Negative", "picker did not change")
 
-        let damping = card.sliders["HF Damping"].firstMatch
+        let damping = inspector.sliders["HF Damping"].firstMatch
         XCTAssertLessThan(damping.normalizedSliderPosition, 0.5)
         damping.adjust(toNormalizedSliderPosition: 0.9)
         XCTAssertGreaterThan(damping.normalizedSliderPosition, 0.8, "slider did not change")

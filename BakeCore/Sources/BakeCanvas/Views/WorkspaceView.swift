@@ -254,6 +254,7 @@ public struct WorkspaceView: View {
                     inputSummaries: CardInputs.summaries(feeding: node, in: shown, from: summaries, outputs: outputSummaries),
                     outputSummaries: CardInputs.outputs(of: node, from: outputSummaries),
                     definition: shown.definition(of: node),
+                    hiddenPins: NodeLayout.hiddenPins(of: node, in: shown),
                     project: canvas, model: model, actions: cardActions
                 )
                     .equatable()
@@ -289,10 +290,10 @@ public struct WorkspaceView: View {
         .focusEffectDisabled()
         .focused($isFocused)
         .onDeleteCommand { canvas.edit { model.deleteSelection(in: &$0) } }
-        // Keyboard: Tab between cards, arrows to nudge them, Space to flip their page.
+        // Keyboard: Tab between cards, arrows to nudge them.
         // Selecting a card (a click on its header) gives the canvas the keyboard, for the keys below.
         .onChange(of: model.selection) { if !model.selection.isEmpty { isFocused = true } }
-        // Only while the canvas itself has focus: typing in a card's field keeps Tab and Space.
+        // Only while the canvas itself has focus: typing in a card's field keeps Tab.
         .onKeyPress(.tab) {
             guard isFocused else { return .ignored }
             model.selectNext(in: current, backwards: NSEvent.modifierFlags.contains(.shift))
@@ -303,11 +304,6 @@ public struct WorkspaceView: View {
             let dx: Double = press.key == .leftArrow ? -1 : press.key == .rightArrow ? 1 : 0
             let dy: Double = press.key == .upArrow ? -1 : press.key == .downArrow ? 1 : 0
             canvas.edit { model.nudgeSelection(dx: dx, dy: dy, in: &$0) }
-            return .handled
-        }
-        .onKeyPress(.space) {
-            guard isFocused, !model.selection.isEmpty else { return .ignored }
-            model.flipSelection()
             return .handled
         }
         .inspector(isPresented: $isInspectorShown) {

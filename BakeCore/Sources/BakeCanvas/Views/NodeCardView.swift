@@ -2,8 +2,8 @@ import AppKit
 import BakeGraph
 import SwiftUI
 
-/// One node card. Header and pins stay fixed; only the body flips between Page 1 (macro controls)
-/// and Page 2 (modulation + settings), so wires never move when a card flips.
+/// One node card (V2): header, pins, and its face — the node's picture and pinned controls. All
+/// other editing is in the Inspector.
 struct NodeCardView: View, Equatable {
     let node: Node
     let isSelected: Bool
@@ -38,6 +38,9 @@ struct NodeCardView: View, Equatable {
     var outputSummaries: [PinID: NodeSummary] = [:]
     /// Custom nodes: their definition, which sets their title, pins and controls.
     var definition: CustomNodeDefinition? = nil
+    /// Spawned pins a modulator drives (`NodeLayout.hiddenPins`): they live in the project's
+    /// modulation edges, which `==` doesn't otherwise see.
+    var hiddenPins: Set<PinID> = []
     @Binding var project: ProjectFile
     let model: CanvasModel
     /// Not part of `==`: closures from the app don't change what the card shows.
@@ -57,7 +60,7 @@ struct NodeCardView: View, Equatable {
             && lhs.summary == rhs.summary && lhs.isSummaryStale == rhs.isSummaryStale
             && lhs.inputSummaries == rhs.inputSummaries && lhs.outputSummaries == rhs.outputSummaries
             && lhs.definition == rhs.definition && lhs.isFileMissing == rhs.isFileMissing && lhs.node.ports == rhs.node.ports && lhs.node.promoted == rhs.node.promoted
-            && lhs.node.pinnedParameters == rhs.node.pinnedParameters
+            && lhs.node.pinnedParameters == rhs.node.pinnedParameters && lhs.hiddenPins == rhs.hiddenPins
     }
 
     private var title: String { definition?.name ?? node.kind.title }
@@ -70,9 +73,8 @@ struct NodeCardView: View, Equatable {
     private var isBoundary: Bool { node.kind == .customInput || node.kind == .customOutput }
 
     var body: some View {
-        let flipped = model.page(of: node.id) == .modulation
         VStack(spacing: 0) {
-            header(flipped: flipped)
+            header()
             PortRows(node: node, issuePins: issuePins, project: $project, model: model)
             Divider()
             // Below the pins, so pin anchors never move.
@@ -86,7 +88,13 @@ struct NodeCardView: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
             } else {
-                pages(flipped: flipped)
+                MacroPage(
+                    node: node, fileName: fileName, isFileMissing: isFileMissing, folderName: folderName,
+                    batchFileCount: batchFileCount, combinationCounts: combinationCounts, sliceMarks: sliceMarks, firstFileName: firstFileName, waveform: waveform, isPlaying: isPlaying,
+                    summary: summary, isSummaryStale: isSummaryStale, inputSummaries: inputSummaries,
+                    outputSummaries: outputSummaries, actions: actions, project: $project, model: model
+                )
+                .padding(10)
             }
             if let outputSeconds { OutputLengthRow(seconds: outputSeconds, isModulationSource: isModulationSource) }
         }
@@ -104,7 +112,6 @@ struct NodeCardView: View, Equatable {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityActions {
             Button("Select") { model.select(node.id, extending: false) }
-            Button(flipped ? "Show Controls Page" : "Show Modulation Page") { model.flip(node.id) }
             if node.kind == .custom, let editInside = actions.editInside { Button("Edit Inside") { editInside(node.id) } }
             if !isBoundary { Button("Delete") { $project.edit { $0.removeNodes([node.id]) } } }
         }
@@ -121,28 +128,6 @@ struct NodeCardView: View, Equatable {
         }
     }
 
-    /// Only the shown page exists, and it rests unrotated: AppKit-backed controls (sliders, menus, text
-    /// fields) miss clicks under a 3D rotation, and a hidden page's controls can swallow them. The turn
-    /// is a transition, so rotation only exists while the card is flipping.
-    private func pages(flipped: Bool) -> some View {
-        ZStack(alignment: .top) {
-            if flipped {
-                ModulationPage(node: node, project: $project, model: model, inputSummaries: inputSummaries)
-                    .transition(.flipFace)
-            } else {
-                MacroPage(
-                    node: node, fileName: fileName, isFileMissing: isFileMissing, folderName: folderName,
-                    batchFileCount: batchFileCount, combinationCounts: combinationCounts, sliceMarks: sliceMarks, firstFileName: firstFileName, waveform: waveform, isPlaying: isPlaying,
-                    summary: summary, isSummaryStale: isSummaryStale, inputSummaries: inputSummaries,
-                    outputSummaries: outputSummaries, actions: actions, project: $project, model: model
-                )
-                    .transition(.flipFace)
-            }
-        }
-        .padding(10)
-        .animation(.smooth(duration: 0.35), value: flipped)
-    }
-
     /// Selected: the card's colour. Unselected: red for problems, else faint — tinted on modulation sources.
     private var borderColor: Color {
         if isSelected { return cardColor }
@@ -150,7 +135,7 @@ struct NodeCardView: View, Equatable {
         return isModulationSource ? cardColor.opacity(0.6) : .secondary.opacity(0.35)
     }
 
-    private func header(flipped: Bool) -> some View {
+    private func header() -> some View {
         HStack(spacing: 8) {
             // Red when the last bake found a problem here; modulation sources show the control colour.
             Circle()
@@ -158,14 +143,6 @@ struct NodeCardView: View, Equatable {
                 .frame(width: 8, height: 8)
             Text(title).font(.headline)
             Spacer()
-            if !isBoundary {
-                Button(flipped ? "P2" : "P1") { model.flip(node.id) }
-                    .buttonStyle(.borderless)
-                    .font(.caption.monospaced())
-                    .help(flipped ? "Show Page 1 (controls)" : "Show Page 2 (modulation)")
-                    .accessibilityLabel(flipped ? "Show controls page" : "Show modulation page")
-                    .accessibilityIdentifier("flip")
-            }
         }
         .padding(.horizontal, 10)
         .frame(height: NodeLayout.headerHeight)
@@ -181,26 +158,6 @@ struct NodeCardView: View, Equatable {
             if node.kind == .custom { actions.editInside?(node.id) }
         })
         .help(node.kind == .custom ? "Double-click to edit what's inside" : "")
-    }
-}
-
-/// One face of the card turning edge-on (90°) and fading as it leaves, or turning back in from the other edge.
-private struct FlipFace: ViewModifier {
-    let angle: Double
-
-    func body(content: Content) -> some View {
-        content
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
-            .opacity(angle == 0 ? 1 : 0)
-    }
-}
-
-private extension AnyTransition {
-    static var flipFace: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(active: FlipFace(angle: -90), identity: FlipFace(angle: 0)),
-            removal: .modifier(active: FlipFace(angle: 90), identity: FlipFace(angle: 0))
-        )
     }
 }
 
