@@ -68,7 +68,8 @@ struct ModulationGoldenTests {
     }()
 
     /// `migratedFrom`: save the patch at that schema and open it again (the real decode-and-migrate path) first.
-    private func fingerprint(_ test: Case, migratedFrom schema: Int? = nil) async throws -> UInt64 {
+    /// `idleModulator`: add an LFO modulator that drives nothing, then save and reopen at the current schema.
+    private func fingerprint(_ test: Case, migratedFrom schema: Int? = nil, idleModulator: Bool = false) async throws -> UInt64 {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("source.wav")
@@ -103,8 +104,20 @@ struct ModulationGoldenTests {
             graph.project = try reopened(graph.project, at: schema)
             try #require(graph.project.nodes.contains { !$0.pinnedParameters.isEmpty }, "the migration didn't run")
         }
+        if idleModulator {
+            let definition = ModulatorFixture.lfo(in: &graph.project, parameters: ["rate": .number(5)])
+            let added = graph.project.addModulator(definition: definition)
+            try #require(added != nil)
+            graph.project = try reopened(graph.project, at: ProjectFile.currentSchemaVersion)
+            try #require(graph.project.modulators.count == 1, "the modulator didn't survive saving")
+        }
+        return try await render(graph.project, bake: bake, source: file, into: output)
+    }
+
+    /// Renders through the real engine in 777-frame chunks and hashes the Bake's bits (FNV-1a).
+    private func render(_ project: ProjectFile, bake: NodeID, source file: URL, into output: URL) async throws -> UInt64 {
         let urls = [sourceAsset: file]
-        let request = RenderRequest(plan: try compile(graph.project, assetURLs: urls), assetURLs: urls, outputDirectory: output, chunkFrames: 777)
+        let request = RenderRequest(plan: try compile(project, assetURLs: urls), assetURLs: urls, outputDirectory: output, chunkFrames: 777)
         let rendered = try TestAudio.read(try #require(try await RenderEngine.render(request).outputs[bake]))
         var hash: UInt64 = 1_469_598_103_934_665_603
         for channel in rendered.samples { for value in channel { hash = (hash ^ UInt64(value.bitPattern)) &* 1_099_511_628_211 } }
@@ -242,5 +255,71 @@ struct ModulationGoldenTests {
         #expect(!samples.isEmpty && samples.contains { $0.contains { $0 != 0 } })
         #expect(after["main"] == samples)
         #expect(whole["main"] == samples)
+    }
+
+    /// V2: a modulator that drives nothing must leave every saved patch alone, saved and reopened with it.
+    @Test(arguments: cases.map(\.name))
+    func patchesKeepTheirBitsBesideAnIdleModulator(name: String) async throws {
+        let test = try #require(Self.cases.first { $0.name == name })
+        let actual = try await fingerprint(test, idleModulator: true)
+        #expect(actual == Self.expected[name], "\(name) changed sound beside an idle modulator: \(actual)")
+    }
+
+    /// The first V2 sound, frozen: Audio → Filters (Cutoff trim −0.6) → Bake, Cutoff driven by an LFO (rate 3,
+    /// triangle) or by an Envelope Follower on the Audio. Taken from the rig wired on the canvas; the modulator
+    /// version must match it, saved and reopened.
+    /// Taken on main at a5b4f99 (modulators merged), from the wired rigs.
+    private static let modulatorExpected: [String: UInt64] = [
+        "modulator.lfo": 14891278727899963605,
+        "modulator.follower": 6635647876699079107,
+    ]
+
+    private func modulatorFingerprint(follower: Bool, asModulator: Bool) async throws -> UInt64 {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("source.wav")
+        try TestAudio.write(TestAudio.samples(frames: 24_000, channels: 2), to: file, sampleRate: 48_000)
+        let output = directory.appendingPathComponent("out", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+
+        var graph = TestProject()
+        let audio = graph.add(.audio, asset: sourceAsset)
+        let filters = graph.add(.filters, NodeCatalog.defaultParameters(for: .filters), modulated: ["cutoff"])
+        let bake = graph.add(.print, ["bitDepth": .choice("32f")])
+        graph.connect(audio, to: filters)
+        graph.connect(filters, to: bake)
+        graph.project.setTrim(-0.6, for: "cutoff", of: filters)
+        let lfoSettings: [ParameterID: ParameterValue] = ["rate": .number(3), "shape": .choice("triangle")]
+        let cutoff = NodeCatalog.modulationPinID(for: "cutoff")
+
+        if asModulator {
+            let definition = follower
+                ? ModulatorFixture.follower(in: &graph.project)
+                : ModulatorFixture.lfo(in: &graph.project, parameters: lfoSettings)
+            let added = graph.project.addModulator(definition: definition)
+            let modulator = try #require(added)
+            if follower {
+                try graph.project.setTap(PinRef(node: modulator, pin: "in1"), from: PinRef(node: audio, pin: "out"))
+            }
+            try graph.project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+            graph.project = try reopened(graph.project, at: ProjectFile.currentSchemaVersion)
+        } else if follower {
+            let source = graph.add(.envelopeFollower, NodeCatalog.defaultParameters(for: .envelopeFollower))
+            graph.connect(audio, to: source)
+            graph.connect(source, to: filters, cutoff)
+        } else {
+            let source = graph.add(.lfo, NodeCatalog.defaultParameters(for: .lfo).merging(lfoSettings) { $1 })
+            graph.connect(source, to: filters, cutoff)
+        }
+        return try await render(graph.project, bake: bake, source: file, into: output)
+    }
+
+    @Test(arguments: ["modulator.lfo", "modulator.follower"])
+    func modulatorsKeepTheirBits(name: String) async throws {
+        let follower = name == "modulator.follower"
+        let wired = try await modulatorFingerprint(follower: follower, asModulator: false)
+        let modulated = try await modulatorFingerprint(follower: follower, asModulator: true)
+        #expect(wired == Self.modulatorExpected[name], "\(name) wired rig changed sound: \(wired)")
+        #expect(modulated == Self.modulatorExpected[name], "\(name) modulator changed sound: \(modulated)")
     }
 }
