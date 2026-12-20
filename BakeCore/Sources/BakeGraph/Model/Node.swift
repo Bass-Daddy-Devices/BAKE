@@ -34,6 +34,10 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
     public var ports: [CustomPort]?
     /// Parameters shown on the custom node this one sits in, as its own controls.
     public var promoted: [ParameterID]?
+    /// Controls shown on the card face (V2), in the order the card shows them. Unique, never sorted.
+    /// These are parameters, not wiring pins (`PinID`), custom `ports` or `mod.<param>` inputs. Documents
+    /// saved before schema 12 get their V1 Page 1 controls here on open; new nodes start with none.
+    public internal(set) var pinnedParameters: [ParameterID]
 
     public init(
         id: NodeID = NodeID(),
@@ -46,7 +50,8 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
         outputFolder: FileReference? = nil,
         customDefinition: UUID? = nil,
         ports: [CustomPort]? = nil,
-        promoted: [ParameterID]? = nil
+        promoted: [ParameterID]? = nil,
+        pinnedParameters: [ParameterID] = []
     ) {
         self.id = id
         self.kind = kind
@@ -59,6 +64,7 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
         self.customDefinition = customDefinition
         self.ports = ports
         self.promoted = promoted
+        self.pinnedParameters = Self.unique(pinnedParameters)
     }
 
     /// Sets a parameter's Page 2 trim, clamped to −1…+1.
@@ -68,9 +74,10 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, position, parameters, modulated, modulationTrims, assetID, outputFolder, sourceFolder, customDefinition, ports, promoted
+        case pinnedParameters
     }
 
-    /// Trims arrived in M3b and node folders in M5b; files saved before then decode without them.
+    /// Trims arrived in M3b, node folders in M5b and card pins in schema 12; files saved before then decode without them.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(NodeID.self, forKey: .id)
@@ -85,6 +92,7 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
         customDefinition = try container.decodeIfPresent(UUID.self, forKey: .customDefinition)
         ports = try container.decodeIfPresent([CustomPort].self, forKey: .ports)
         promoted = try container.decodeIfPresent([ParameterID].self, forKey: .promoted)
+        pinnedParameters = Self.unique(try container.decodeIfPresent([ParameterID].self, forKey: .pinnedParameters) ?? [])
     }
 
     /// Ticks or unticks a parameter on Page 2.
@@ -96,5 +104,20 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
             set.remove(parameter)
         }
         modulated = set.sorted()
+    }
+
+    /// Pins a control to the card face (added last) or takes it off.
+    public mutating func setPinnedOnCard(_ parameter: ParameterID, _ isPinned: Bool) {
+        if isPinned {
+            if !pinnedParameters.contains(parameter) { pinnedParameters.append(parameter) }
+        } else {
+            pinnedParameters.removeAll { $0 == parameter }
+        }
+    }
+
+    /// First occurrence of each, in order.
+    static func unique(_ parameters: [ParameterID]) -> [ParameterID] {
+        var seen = Set<ParameterID>()
+        return parameters.filter { seen.insert($0).inserted }
     }
 }
