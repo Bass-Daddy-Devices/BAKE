@@ -254,6 +254,7 @@ public struct WorkspaceView: View {
                     inputSummaries: CardInputs.summaries(feeding: node, in: shown, from: summaries, outputs: outputSummaries),
                     outputSummaries: CardInputs.outputs(of: node, from: outputSummaries),
                     definition: shown.definition(of: node),
+                    hiddenPins: NodeLayout.hiddenPins(of: node, in: shown),
                     project: canvas, model: model, actions: cardActions
                 )
                     .equatable()

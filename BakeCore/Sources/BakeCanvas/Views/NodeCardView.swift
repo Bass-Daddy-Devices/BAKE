@@ -38,6 +38,9 @@ struct NodeCardView: View, Equatable {
     var outputSummaries: [PinID: NodeSummary] = [:]
     /// Custom nodes: their definition, which sets their title, pins and controls.
     var definition: CustomNodeDefinition? = nil
+    /// Spawned pins a modulator drives (`NodeLayout.hiddenPins`): they live in the project's
+    /// modulation edges, which `==` doesn't otherwise see.
+    var hiddenPins: Set<PinID> = []
     @Binding var project: ProjectFile
     let model: CanvasModel
     /// Not part of `==`: closures from the app don't change what the card shows.
@@ -57,7 +60,7 @@ struct NodeCardView: View, Equatable {
             && lhs.summary == rhs.summary && lhs.isSummaryStale == rhs.isSummaryStale
             && lhs.inputSummaries == rhs.inputSummaries && lhs.outputSummaries == rhs.outputSummaries
             && lhs.definition == rhs.definition && lhs.isFileMissing == rhs.isFileMissing && lhs.node.ports == rhs.node.ports && lhs.node.promoted == rhs.node.promoted
-            && lhs.node.pinnedParameters == rhs.node.pinnedParameters
+            && lhs.node.pinnedParameters == rhs.node.pinnedParameters && lhs.hiddenPins == rhs.hiddenPins
     }
 
     private var title: String { definition?.name ?? node.kind.title }
