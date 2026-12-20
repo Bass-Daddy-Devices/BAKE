@@ -88,6 +88,7 @@ extension ProjectFile {
         nodes.removeAll { ids.contains($0.id) }
         nodes.insert(instance, at: min(slot, nodes.endIndex))
         edges = outerEdges
+        pruneModulationEdges()
         customNodes.append(definition)
         return instance.id
     }
@@ -111,6 +112,7 @@ extension ProjectFile {
         guard flat.errors.isEmpty else { return [] }
         let restored = Set(flat.origin.keys)
         self = flat.project
+        pruneModulationEdges()
         if !nodes.contains(where: { $0.customDefinition == definition.id }) {
             customNodes.removeAll { $0.id == definition.id }
         }

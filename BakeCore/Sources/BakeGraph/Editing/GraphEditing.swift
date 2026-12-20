@@ -53,6 +53,7 @@ extension ProjectFile {
             .flatMap { [$0.from.node, $0.to.node] }).subtracting(ids)
         nodes.removeAll { ids.contains($0.id) }
         edges.removeAll { ids.contains($0.from.node) || ids.contains($0.to.node) }
+        modulationEdges.removeAll { ids.contains($0.from.node) || ids.contains($0.to.node) }
         pruneUnusedAssets()
         normalizePins(of: neighbours)
     }
@@ -74,7 +75,7 @@ extension ProjectFile {
             && node(target.node)?.kind != .customOutput && node(source.node)?.kind != .customInput {
             return .typeMismatch
         }
-        if edge(into: target) != nil { return .inputOccupied }
+        if edge(into: target) != nil || modulationEdge(into: target) != nil { return .inputOccupied }
         // A Feedback node's Return is the one input that may close a loop.
         if !targetPin.isFeedbackReturn && isDownstream(source.node, of: target.node) { return .cycle }
         return nil
@@ -113,6 +114,7 @@ extension ProjectFile {
         if !isModulated {
             let spawned = PinRef(node: node, pin: NodeCatalog.modulationPinID(for: parameter))
             edges.removeAll { $0.to == spawned }
+            modulationEdges.removeAll { $0.to == spawned }
         }
     }
 
