@@ -26,9 +26,35 @@ final class CanvasUITests: XCTestCase {
     private func addNode(_ title: String, from group: String, in app: XCUIApplication) {
         app.menuButtons["addNode"].firstMatch.click()
         app.menuItems[group].firstMatch.hover()
-        let item = app.menuItems[title].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 2), "\(title) is not in \(group)")
-        item.click()
+        // Effects › Filters › Filters: a submenu can share the node's title. Open the first match,
+        // then click the last, which is the node itself (the same item when the title is unique).
+        let matches = app.menuItems.matching(identifier: title)
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 2), "\(title) is not in \(group)")
+        matches.firstMatch.hover()
+        matches.element(boundBy: matches.count - 1).click()
+    }
+
+    /// Selects a card by clicking its title, so the Inspector shows it.
+    @MainActor
+    private func select(_ card: XCUIElement, titled title: String) {
+        card.staticTexts[title].firstMatch.click()
+    }
+
+    /// V2: the Inspector's pin puts a control on the card, and undo takes it off again.
+    @MainActor
+    func testPinningAControlPutsItOnTheCard() {
+        let app = launchWithNewDocument()
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        XCTAssertFalse(card.sliders["Cutoff"].exists, "a new card shows no controls")
+        select(card, titled: "Filters")
+        let pin = app.descendants(matching: .any)["inspector"].firstMatch.buttons["pinToCard.cutoff"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 2), "the Inspector doesn't show Filters")
+        pin.click()
+        XCTAssertTrue(card.sliders["Cutoff"].waitForExistence(timeout: 2), "pinning didn't put Cutoff on the card")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(card.sliders["Cutoff"].waitForNonExistence(timeout: 2), "undo didn't take Cutoff off the card")
     }
 
     /// Pans the 100-node stress graph: a crash check for big graphs. Not a performance benchmark —
@@ -120,19 +146,14 @@ final class CanvasUITests: XCTestCase {
         addNode("Filters", from: "Effects", in: app)
         let card = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 2))
-        let firLength = card.staticTexts["FIR Length"]
-
-        card.buttons["flip"].click()
-        Thread.sleep(forTimeInterval: 1)
+        select(card, titled: "Filters")
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        let phase = inspector.descendants(matching: .any)["row.phase"]
+        let firLength = inspector.descendants(matching: .any)["row.firTaps"]
+        XCTAssertTrue(phase.waitForExistence(timeout: 2))
         XCTAssertFalse(firLength.exists, "FIR Length shown for minimum phase")
-        card.buttons["flip"].click()
-        Thread.sleep(forTimeInterval: 1)
-
-        // Page 1 menus: Type, then Phase.
-        card.popUpButtons.element(boundBy: 1).click()
+        phase.popUpButtons.firstMatch.click()
         app.menuItems["Linear (FIR)"].firstMatch.click()
-        card.buttons["flip"].click()
-        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(firLength.waitForExistence(timeout: 2), "FIR Length missing for linear phase")
     }
 
@@ -160,7 +181,8 @@ final class CanvasUITests: XCTestCase {
         addNode("Clock", from: "Modulation", in: app)
         let clock = app.descendants(matching: .any)["node.clock"].firstMatch
         XCTAssertTrue(clock.waitForExistence(timeout: 2))
-        let bpm = clock.textFields["value.bpm"]
+        select(clock, titled: "Clock")
+        let bpm = app.descendants(matching: .any)["inspector"].firstMatch.textFields["value.bpm"]
         XCTAssertTrue(bpm.waitForExistence(timeout: 2))
         bpm.click()
         bpm.typeKey("a", modifierFlags: .command)
@@ -170,7 +192,8 @@ final class CanvasUITests: XCTestCase {
         addNode("Step FX", from: "Time", in: app)
         let stepFX = app.descendants(matching: .any)["node.stepFX"].firstMatch
         XCTAssertTrue(stepFX.waitForExistence(timeout: 2))
-        let steps = stepFX.textFields["value.steps"]
+        select(stepFX, titled: "Step FX")
+        let steps = app.descendants(matching: .any)["inspector"].firstMatch.textFields["value.steps"]
         XCTAssertTrue(steps.waitForExistence(timeout: 2))
         steps.click()
         steps.typeKey("a", modifierFlags: .command)
@@ -205,15 +228,14 @@ final class CanvasUITests: XCTestCase {
         let card = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         XCTAssertFalse(card.descendants(matching: .any)["modulation.cutoff"].exists)
+        select(card, titled: "Filters")
         card.buttons["flip"].click()
         // The card body flips over 0.35 s; a click during the turn lands on the moving face.
         Thread.sleep(forTimeInterval: 1)
         let cutoff = card.checkBoxes["Cutoff"]
         XCTAssertTrue(cutoff.waitForExistence(timeout: 2))
         cutoff.click()
-        card.buttons["flip"].click()
-        Thread.sleep(forTimeInterval: 1)
-        let lane = card.descendants(matching: .any)["modulation.cutoff"]
+        let lane = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["modulation.cutoff"]
         XCTAssertTrue(lane.waitForExistence(timeout: 2), "no modulation lane under Cutoff")
         XCTAssertTrue(lane.label.contains("can reach"), "lane says \(lane.label)")
     }
