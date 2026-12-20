@@ -49,4 +49,20 @@ struct InspectorSectionsTests {
         #expect(!pageOne.isEmpty)
         #expect(node.pinnedParameters == pageOne)
     }
+
+    @Test func modulationListsWhatCanBeModulatedAndWhatIsTicked() throws {
+        let (project, node) = try filters { $0.setModulated("cutoff", of: $1, true) }
+        let rows = InspectorSections(node: node, in: project).modulation
+        #expect(rows.map(\.parameter.id) == ["type", "cutoff", "q", "drive"], "Phase can't be modulated")
+        #expect(rows.filter(\.isModulated).map(\.parameter.id) == ["cutoff"])
+    }
+
+    @Test func modulationLeavesOutControlsASettingHides() throws {
+        var project = ProjectFile()
+        let id = project.addNode(.halfTime, at: CanvasPoint(x: 0, y: 0))
+        let node = try #require(project.node(id))
+        let rows = InspectorSections(node: node, in: project).modulation.map(\.parameter.id)
+        #expect(rows.contains("smooth"))
+        #expect(!rows.contains("grain"), "Grain only shows in granular mode")
+    }
 }

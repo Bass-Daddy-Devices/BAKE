@@ -473,27 +473,6 @@ struct ModulationPage: View {
     }
 }
 
-/// Inside a custom node: which of this card's controls also show on the custom node, as its own.
-private struct PromoteSection: View {
-    let node: Node
-    @Binding var project: ProjectFile
-
-    var body: some View {
-        let parameters = NodeCatalog.definition(for: node.kind).parameters.filter { $0.role != .hidden }
-        VStack(alignment: .leading, spacing: 6) {
-            Text("On the Custom Node").font(.caption).foregroundStyle(.secondary)
-            ForEach(parameters, id: \.id) { parameter in
-                Toggle(parameter.name, isOn: Binding(
-                    get: { node.promoted?.contains(parameter.id) == true },
-                    set: { isOn in $project.edit { $0.setPromoted(parameter.id, of: node.id, isOn) } }
-                ))
-                .toggleStyle(.checkbox)
-                .font(.caption)
-            }
-        }
-    }
-}
-
 /// What a modulated control shows under itself (see `ModulationLane`).
 struct ControlModulation: Equatable {
     let trim: Double
