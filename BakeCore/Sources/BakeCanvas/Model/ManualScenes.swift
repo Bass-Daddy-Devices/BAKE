@@ -7,7 +7,7 @@ public enum ManualScenes {
     public static let names = ["quickstart", "empty", "card", "pins", "clock", "batch", "group"]
 
     public static func project(named name: String) -> ProjectFile? {
-        switch name {
+        let scene: ProjectFile? = switch name {
         case "quickstart": quickstart()
         case "empty": ProjectFile()
         case "card": card()
@@ -17,6 +17,19 @@ public enum ManualScenes {
         case "group": group()
         default: nil
         }
+        return scene.map(pinningPageOneControls)
+    }
+
+    /// New nodes start with nothing pinned, so pin each node's Page 1 controls:
+    /// the manual's screenshots keep their V1 cards until the manual is redone for V2.
+    private static func pinningPageOneControls(_ scene: ProjectFile) -> ProjectFile {
+        var project = scene
+        for node in scene.nodes where node.pinnedParameters.isEmpty {
+            for parameter in NodeCatalog.parameters(of: node, in: scene) where parameter.role == .macro {
+                project.setPinned(parameter.id, of: node.id, true)
+            }
+        }
+        return project
     }
 
     private static func quickstart() -> ProjectFile {

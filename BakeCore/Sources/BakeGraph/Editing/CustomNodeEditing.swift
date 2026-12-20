@@ -73,6 +73,8 @@ extension ProjectFile {
         for (index, macro) in definition.macros.enumerated() {
             instance.parameters[CustomNodeDefinition.macroParameter(index + 1)] = macro.parameters["value"] ?? .number(0)
         }
+        // A new custom node shows all its controls on its card (V2).
+        for control in definition.interface.controls { instance.setPinnedOnCard(control.id, true) }
 
         var outerEdges = edges.filter { !ids.contains($0.from.node) && !ids.contains($0.to.node) }
         for (index, source) in sources.enumerated() {
@@ -163,6 +165,7 @@ extension ProjectFile {
         var node = Node(kind: .custom, position: position, customDefinition: definition)
         for control in found.interface.controls {
             node.parameters[control.id] = control.defaultValue
+            node.setPinnedOnCard(control.id, true)
         }
         nodes.append(node)
         return node.id

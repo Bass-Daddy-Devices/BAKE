@@ -118,6 +118,12 @@ extension ProjectFile {
         }
     }
 
+    /// Shows a control on the card face (V2), or takes it off. Parameters the node doesn't have are ignored.
+    public mutating func setPinned(_ parameter: ParameterID, of node: NodeID, _ isPinned: Bool) {
+        guard let index = index(of: node), NodeCatalog.parameter(parameter, of: nodes[index], in: self) != nil else { return }
+        nodes[index].setPinnedOnCard(parameter, isPinned)
+    }
+
     public mutating func setTrim(_ trim: Double, for parameter: ParameterID, of node: NodeID) {
         guard let index = index(of: node) else { return }
         nodes[index].setTrim(trim, for: parameter)

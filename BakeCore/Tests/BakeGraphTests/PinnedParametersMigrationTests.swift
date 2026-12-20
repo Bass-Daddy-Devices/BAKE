@@ -83,6 +83,8 @@ struct PinnedParametersMigrationTests {
         project.setPromoted("q", of: filters, true)
         let grouped = project.groupNodes([macro, filters], name: "Tone")
         let instance = try #require(grouped)
+        // As V1 saved it: grouping pins a new custom node's controls since V2, but V1 files carry no pins.
+        for index in project.nodes.indices { project.nodes[index].pinnedParameters = [] }
         return (project, instance, filters)
     }
 

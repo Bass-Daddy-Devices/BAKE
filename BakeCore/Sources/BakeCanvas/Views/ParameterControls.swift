@@ -286,7 +286,7 @@ struct MacroPage: View {
             if node.kind == .print || node.kind == .batchBake {
                 BakeFolderRow(node: node.id, folderName: folderName, actions: actions)
             }
-            ForEach(NodeCatalog.visibleParameters(of: node, in: project).filter { $0.role == .macro }, id: \.id) { parameter in
+            ForEach(InspectorSections.cardControls(of: node, in: project), id: \.id) { parameter in
                 ParameterControl(
                     parameter: parameter, value: values[parameter.id], node: node.id, project: $project, model: model,
                     modulation: ControlModulation.of(parameter.id, on: node, inputs: inputSummaries)
