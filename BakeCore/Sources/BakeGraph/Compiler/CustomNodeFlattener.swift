@@ -51,6 +51,16 @@ enum CustomNodeFlattener {
 
     /// Flattens every custom node, or only `only` (the others stay as they are).
     static func flatten(_ project: ProjectFile, only: NodeID? = nil, naming: Naming = .derived) -> Result {
+        // Modulators compile as custom nodes whose edges aren't drawn. Ungroup (`only`) leaves them alone.
+        var project = project
+        if only == nil {
+            let found = modulatorErrors(project)
+            guard found.isEmpty else { return Result(project: project, origin: [:], outputs: [:], errors: found) }
+            project.nodes += project.modulators
+            project.edges += project.modulationEdges
+            project.modulators = []
+            project.modulationEdges = []
+        }
         let instances = project.nodes.filter { $0.kind == .custom && (only == nil || $0.id == only) }
         guard !instances.isEmpty else { return Result(project: project, origin: [:], outputs: [:], errors: []) }
 
@@ -196,6 +206,33 @@ enum CustomNodeFlattener {
             expansion.inputTargets[port.id] = []
         }
         return expansion
+    }
+
+    /// Each modulator uses a `.modulation` definition that sends only control; no such definition sits on the canvas.
+    static func modulatorErrors(_ project: ProjectFile) -> [CompileError] {
+        var errors: [CompileError] = []
+        for modulator in project.modulators {
+            guard let definition = project.definition(of: modulator) else { continue } // the flattener reports it missing
+            if definition.kind != .modulation {
+                errors.append(.notAModulator(modulator.id))
+            } else if sendsAudio(definition) {
+                errors.append(.audioFromModulator(modulator.id))
+            }
+        }
+        for node in project.nodes where project.definition(of: node)?.kind == .modulation {
+            errors.append(.notAModulator(node.id))
+        }
+        return errors
+    }
+
+    /// Whether anything audio reaches the Outputs card: an audio output inside, or an input (a tap) passed straight through.
+    private static func sendsAudio(_ definition: CustomNodeDefinition) -> Bool {
+        guard let card = definition.outputCard?.id else { return false }
+        return definition.edges.contains { edge in
+            guard edge.to.node == card, let source = definition.nodes.first(where: { $0.id == edge.from.node }) else { return false }
+            if source.kind == .customInput { return true }
+            return NodeCatalog.pins(of: source).first { $0.id == edge.from.pin }?.signal == .audio
+        }
     }
 
     /// The first 16 bytes of SHA-256(instance ID ‖ inner ID): unique per instance, the same every compile.

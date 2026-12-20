@@ -101,6 +101,10 @@ public struct GraphIssues: Equatable, Sendable {
             add("This file would be \(size) GB, more than the 4 GB a WAV can hold. Make it shorter, use fewer channels or a lower bit depth.", to: node)
         case .outputInCustomNode(let node):
             add("Custom nodes can't contain a Bake or Preview node. Open it and remove them.", to: node)
+        case .notAModulator(let node):
+            add("This uses a modulator's definition in the wrong place: modulators live in the Mods Dock, custom nodes on the canvas.", to: node)
+        case .audioFromModulator(let node):
+            add("A modulator can only send control signals. Open it and remove the audio from its outputs.", to: node)
         case .feedbackNotCausal(let node):
             // Where a setting makes it causal, say which; otherwise it has to leave the loop.
             let fix = switch project.node(node)?.kind {

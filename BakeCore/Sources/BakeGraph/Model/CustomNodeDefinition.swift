@@ -13,6 +13,12 @@ public struct CustomPort: Hashable, Codable, Sendable {
     }
 }
 
+/// What a definition is for: a custom node on the canvas, or a modulator off it (V2), whose outputs carry control.
+public enum CustomNodeKind: String, Codable, Hashable, Sendable {
+    case audio
+    case modulation
+}
+
 /// A saved group of nodes used as one (spec §12). Its one Inputs and one Outputs card hold the custom
 /// node's pins, in order; every Macro inside, and every parameter promoted inside, becomes one of
 /// its controls. Documents embed the definitions their custom nodes use, so they open anywhere.
@@ -20,20 +26,24 @@ public struct CustomNodeDefinition: Identifiable, Hashable, Codable, Sendable {
     public let id: UUID
     public var name: String
     public var version: Int
+    public var kind: CustomNodeKind
     public var nodes: [Node]
     public var edges: [Edge]
 
     /// Definitions from before named ports (one Custom Input or Output card per pin) are merged into
     /// one Inputs and one Outputs card; their pins keep the IDs `in1…inN` and `out1…outN` they had.
-    public init(id: UUID = UUID(), name: String, version: Int = 1, nodes: [Node] = [], edges: [Edge] = []) {
+    public init(
+        id: UUID = UUID(), name: String, version: Int = 1, kind: CustomNodeKind = .audio, nodes: [Node] = [], edges: [Edge] = []
+    ) {
         self.id = id
         self.name = name
         self.version = version
+        self.kind = kind
         (self.nodes, self.edges) = Self.mergingBoundaries(nodes, edges)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, version, nodes, edges
+        case id, name, version, kind, nodes, edges
     }
 
     public init(from decoder: any Decoder) throws {
@@ -42,9 +52,21 @@ public struct CustomNodeDefinition: Identifiable, Hashable, Codable, Sendable {
             id: try container.decode(UUID.self, forKey: .id),
             name: try container.decode(String.self, forKey: .name),
             version: try container.decode(Int.self, forKey: .version),
+            kind: try container.decodeIfPresent(CustomNodeKind.self, forKey: .kind) ?? .audio,
             nodes: try container.decode([Node].self, forKey: .nodes),
             edges: try container.decode([Edge].self, forKey: .edges)
         )
+    }
+
+    /// `kind` is written only for modulators, so audio definitions save exactly as before.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(version, forKey: .version)
+        if kind != .audio { try container.encode(kind, forKey: .kind) }
+        try container.encode(nodes, forKey: .nodes)
+        try container.encode(edges, forKey: .edges)
     }
 
     /// The Inputs card: the custom node's input pins.

@@ -54,6 +54,11 @@ public struct ProjectFile: Codable, Equatable, Sendable {
     public var assets: [AssetReference]
     /// The definitions this document's custom nodes use (schema 5).
     public var customNodes: [CustomNodeDefinition]
+    /// Modulators (V2): custom nodes off the canvas, each using a `.modulation` definition in `customNodes`.
+    public var modulators: [Node]
+    /// Edges not drawn on the canvas: a modulator's output into a canvas node's `mod.<param>`, or a canvas
+    /// node's audio into a modulator's input (a tap).
+    public var modulationEdges: [Edge]
 
     public init(
         schemaVersion: Int = ProjectFile.currentSchemaVersion,
@@ -61,7 +66,9 @@ public struct ProjectFile: Codable, Equatable, Sendable {
         nodes: [Node] = [],
         edges: [Edge] = [],
         assets: [AssetReference] = [],
-        customNodes: [CustomNodeDefinition] = []
+        customNodes: [CustomNodeDefinition] = [],
+        modulators: [Node] = [],
+        modulationEdges: [Edge] = []
     ) {
         self.schemaVersion = schemaVersion
         self.settings = settings
@@ -69,10 +76,12 @@ public struct ProjectFile: Codable, Equatable, Sendable {
         self.edges = edges
         self.assets = assets
         self.customNodes = customNodes
+        self.modulators = modulators
+        self.modulationEdges = modulationEdges
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, settings, nodes, edges, assets, customNodes
+        case schemaVersion, settings, nodes, edges, assets, customNodes, modulators, modulationEdges
     }
 
     /// Missing sections decode as empty so M0 files (schema version only) still open.
@@ -84,6 +93,21 @@ public struct ProjectFile: Codable, Equatable, Sendable {
         edges = try container.decodeIfPresent([Edge].self, forKey: .edges) ?? []
         assets = try container.decodeIfPresent([AssetReference].self, forKey: .assets) ?? []
         customNodes = try container.decodeIfPresent([CustomNodeDefinition].self, forKey: .customNodes) ?? []
+        modulators = try container.decodeIfPresent([Node].self, forKey: .modulators) ?? []
+        modulationEdges = try container.decodeIfPresent([Edge].self, forKey: .modulationEdges) ?? []
+    }
+
+    /// The V2 sections are written only when used, so documents without modulators save exactly as before.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(settings, forKey: .settings)
+        try container.encode(nodes, forKey: .nodes)
+        try container.encode(edges, forKey: .edges)
+        try container.encode(assets, forKey: .assets)
+        try container.encode(customNodes, forKey: .customNodes)
+        if !modulators.isEmpty { try container.encode(modulators, forKey: .modulators) }
+        if !modulationEdges.isEmpty { try container.encode(modulationEdges, forKey: .modulationEdges) }
     }
 
     /// The definition a custom node uses, if the document has it.
