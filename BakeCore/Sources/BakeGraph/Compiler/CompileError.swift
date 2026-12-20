@@ -27,6 +27,10 @@ public enum CompileError: Error, Hashable, Sendable {
     case nestedCustomNode(NodeID)
     /// A custom node whose definition holds a Bake or Preview node.
     case outputInCustomNode(NodeID)
+    /// A modulator whose definition isn't a `.modulation` one, or a `.modulation` definition used on the canvas.
+    case notAModulator(NodeID)
+    /// A modulator whose output carries audio; modulators only send control.
+    case audioFromModulator(NodeID)
     /// A Bake or Preview whose WAV would pass 4 GB, more than the format can hold.
     case outputTooLarge(NodeID, bytes: Int)
     /// A node inside a feedback loop looks ahead in its input (or analyses all of it), which a loop
@@ -65,6 +69,8 @@ extension CompileError {
         case .missingCustomDefinition(let node): return .missingCustomDefinition(map(node))
         case .nestedCustomNode(let node): return .nestedCustomNode(map(node))
         case .outputInCustomNode(let node): return .outputInCustomNode(map(node))
+        case .notAModulator(let node): return .notAModulator(map(node))
+        case .audioFromModulator(let node): return .audioFromModulator(map(node))
         case .outputTooLarge(let node, let bytes): return .outputTooLarge(map(node), bytes: bytes)
         case .feedbackNotCausal(let node): return .feedbackNotCausal(map(node))
         case .feedbackLengthMismatch(let node): return .feedbackLengthMismatch(map(node))
