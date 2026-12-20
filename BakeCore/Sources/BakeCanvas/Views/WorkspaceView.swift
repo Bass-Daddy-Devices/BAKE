@@ -68,6 +68,8 @@ public struct WorkspaceView: View {
     @State private var model = CanvasModel()
     @State private var panStart: CGPoint?
     @State private var lastMagnification: CGFloat = 1
+    /// Per window; open by default.
+    @SceneStorage("inspectorShown") private var isInspectorShown = true
     /// The custom node definition being edited (Edit Inside), or nil for the patch itself.
     @State private var editing: UUID?
     @FocusState private var isFocused: Bool
@@ -308,7 +310,21 @@ public struct WorkspaceView: View {
             model.flipSelection()
             return .handled
         }
+        .inspector(isPresented: $isInspectorShown) {
+            let selected = model.selection.count == 1 ? model.selection.first.flatMap { shown.node($0) } : nil
+            InspectorView(
+                node: selected, project: canvas, model: model,
+                inputSummaries: selected.map { CardInputs.summaries(feeding: $0, in: shown, from: summaries, outputs: outputSummaries) } ?? [:]
+            )
+            .inspectorColumnWidth(min: 240, ideal: 280, max: 420)
+        }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Inspector", systemImage: "sidebar.trailing") { isInspectorShown.toggle() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .help("Show or hide the Inspector (⌥⌘I)")
+                    .accessibilityIdentifier("toggleInspector")
+            }
             ToolbarItem {
                 Menu("Add Node", systemImage: "plus") {
                     Button("Search…", systemImage: "magnifyingglass", action: openSearch)
