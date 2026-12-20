@@ -18,7 +18,7 @@ Phase 1: Graph, Buffer & Schema Foundation (`BakeGraph<!--TgQPHd||||[]-->` & `Ba
 
 _Goal: Lay down the data model and buffer primitives needed before touching UI or adding v2.0 nodes._
 
-NaN. **Schema 11 Migration & Visual-First Node Metadata (`BakeGraph<!--TgQPHd||||[]-->`):**
+NaN. **Schema 12 Migration & Visual-First Node Metadata (`BakeGraph<!--TgQPHd||||[]-->`):**
     
 
 - Add `pinnedParameters: [ParameterID]<!--TgQPHd||||[]-->` to `Node<!--TgQPHd||||[]-->`. On v1.0 migration, auto-populate `pinnedParameters<!--TgQPHd||||[]-->` from legacy `role: .macro<!--TgQPHd||||[]-->` controls so old patches retain their layout while new v2.0 nodes start clean.
@@ -179,7 +179,7 @@ Summary Milestone Order
 
 |Milestone|Focus|Key Deliverable|
 |---|---|---|
-|**v2.0-M1**|**Core Schema & Buffers**|Schema 11 (`pinnedParameters<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `.modulation<!--TgQPHd&#124;&#124;&#124;&#124;[]-->` definitions), zero-copy `BufferView<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, shared GPU STFT|
+|**v2.0-M1**|**Core Schema & Buffers**|Schema 12 (`pinnedParameters<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `.modulation<!--TgQPHd&#124;&#124;&#124;&#124;[]-->` definitions), zero-copy `BufferView<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, shared GPU STFT|
 |**v2.0-M2**|**UI/UX Overhaul**|Minimal visual cards, Slide-Out Right Inspector, Active Mods Dock, Pop-Out Modulation Studio|
 |**v2.0-M3**|**Modulation & Time-Map**|`MSEG<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `Anticipating Pre-Swell<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `Physics/Chaos<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `Euclidean/Markov<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `Audio Scrubber<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`, `Buffer Sorter<!--TgQPHd&#124;&#124;&#124;&#124;[]-->`|
 |**v2.0-M4**|**Bass Music & Trap Suite**|All 19 nodes across Low-End, Vocal Tract/Comb Growls, Z-Plane/Zero-Phase Filters, 2D Plate Exciter, Drum/Breakbeat Surgeons & Glitch|
