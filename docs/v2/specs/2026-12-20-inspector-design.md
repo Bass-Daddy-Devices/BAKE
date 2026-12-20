@@ -18,7 +18,7 @@ Every control of the selected node can be edited in a persistent right-hand Insp
   - "Visible" means `NodeCatalog.visibleParameters(of:in:)`, so controls a setting switches off are left out, as on the card today.
 - **Rows:** each row is the existing `ParameterControl` (slider, menu or text field). It keeps the preview-then-commit editing, the modulation lane while modulated, and the exact-value field. The row ends with a **pin button**, which is:
   - `pin` (hollow) when the parameter is only in the Inspector, and `pin.fill` when it's on the card
-  - labelled "Pin to Card" or "Unpin from Card", with identifier `pin.<parameter>`
+  - labelled "Pin to Card" or "Unpin from Card", with identifier `pinToCard.<parameter>` (`pin.<id>` is already used by wiring pins). Each row is a container with identifier `row.<parameter>`, and the panel's identifier is `inspector`
 - **No node selected, or several:** a placeholder, "Select a node to see its controls."
 - **Inside a custom node:** the Inspector edits the inner node, as the card does.
 - **Left for later:**
@@ -58,7 +58,7 @@ Every control of the selected node can be edited in a persistent right-hand Insp
   - The card's control list follows pin order and skips stale and hidden pins.
 - **UI tests (`CanvasUITests`):**
   - **New:** add Filters, pin Cutoff in the Inspector, then check that a Cutoff slider appears on the card and that ⌘Z removes it.
-  - `testFIRLengthAppearsOnlyForLinearPhase`, `testTypingAnExactValue` and `testSettingsOpenAndTheirSwitchesFlip` use controls on Page 1 of a newly added node. They now find those controls in the Inspector.
+  - `testFIRLengthAppearsOnlyForLinearPhase`, `testTypingAnExactValue` and `testTickingAParameterShowsItsModulationLane` use controls (or the lane) on Page 1 of a newly added node. They now find them in the Inspector.
 
 ## Out of scope
 
