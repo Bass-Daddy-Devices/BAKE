@@ -5,12 +5,10 @@ import Testing
 struct QuickModulatorTests {
     private let origin = CanvasPoint(x: 0, y: 0)
 
-    @Test func onlySourcesThatNeedNoInputQualify() {
-        let kinds = ProjectFile.quickModulatorKinds
-        #expect(kinds.contains(.lfo) && kinds.contains(.random) && kinds.contains(.macro))
-        #expect(!kinds.contains(.envelopeFollower), "a follower needs audio")
-        #expect(!kinds.contains(.filters))
-        #expect(kinds.allSatisfy { NodeCategory.modulation.kinds.contains($0) })
+    /// 2d: only sources that do something alone. Sample & Hold, Math, Logic, Quantizer, Envelope and the
+    /// followers join in 2e, with inputs and taps.
+    @Test func quickKindsAreTheRealSources() {
+        #expect(ProjectFile.quickModulatorKinds == [.lfo, .random, .macro, .clock])
     }
 
     @Test func aQuickLFOExposesItsControlsAndIsNumbered() throws {
@@ -77,5 +75,60 @@ struct QuickModulatorTests {
         let rate = CustomNodeDefinition.promotedParameter("rate", of: lfo.id)
         project.setParameter(rate, of: id, to: .number(3))
         #expect(project.modulator(id)?.parameters[rate] == .number(3))
+    }
+
+    /// Filters plus two quick LFOs; the first drives Cutoff.
+    private func driven() throws -> (ProjectFile, filters: NodeID, first: NodeID, second: NodeID) {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: origin)
+        let firstAdded = project.addQuickModulator(.lfo)
+        let first = try #require(firstAdded)
+        let secondAdded = project.addQuickModulator(.lfo)
+        let second = try #require(secondAdded)
+        try project.assign(PinRef(node: first, pin: "out1"), to: filters, parameter: "cutoff")
+        return (project, filters, first, second)
+    }
+
+    @Test func replacingTakesOverFromAnotherModulator() throws {
+        var (project, filters, _, second) = try driven()
+        try project.replaceModulation(of: filters, parameter: "cutoff", with: PinRef(node: second, pin: "out1"))
+        #expect(project.modulator(driving: filters, parameter: "cutoff") == PinRef(node: second, pin: "out1"))
+        #expect(project.modulationEdges.count == 1)
+    }
+
+    @Test func replacingTakesOverFromACanvasWire() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: origin)
+        let lfo = project.addNode(.lfo, at: origin)
+        project.setModulated("q", of: filters, true)
+        try project.connect(from: PinRef(node: lfo, pin: "out"), to: PinRef(node: filters, pin: "mod.q"))
+        let added = project.addQuickModulator(.random)
+        let modulator = try #require(added)
+        try project.replaceModulation(of: filters, parameter: "q", with: PinRef(node: modulator, pin: "out1"))
+        #expect(project.edge(into: PinRef(node: filters, pin: "mod.q")) == nil)
+        #expect(project.modulator(driving: filters, parameter: "q") == PinRef(node: modulator, pin: "out1"))
+    }
+
+    @Test func replacingAFreeControlAssignsIt() throws {
+        var (project, filters, _, second) = try driven()
+        try project.replaceModulation(of: filters, parameter: "q", with: PinRef(node: second, pin: "out1"))
+        #expect(project.modulator(driving: filters, parameter: "q") == PinRef(node: second, pin: "out1"))
+        #expect(project.node(filters)?.modulated.contains("q") == true)
+    }
+
+    @Test func replacingWithTheSameSourceChangesNothing() throws {
+        var (project, filters, first, _) = try driven()
+        let before = project
+        try project.replaceModulation(of: filters, parameter: "cutoff", with: PinRef(node: first, pin: "out1"))
+        #expect(project == before)
+    }
+
+    @Test func aRejectedReplacementLeavesTheProjectAlone() throws {
+        var (project, filters, _, second) = try driven()
+        let before = project
+        #expect(throws: ConnectionRejection.unknownPin) {
+            try project.replaceModulation(of: filters, parameter: "nonsense", with: PinRef(node: second, pin: "out1"))
+        }
+        #expect(project == before)
     }
 }
