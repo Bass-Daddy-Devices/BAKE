@@ -90,6 +90,8 @@ public final class CanvasModel {
 
     public func select(_ node: NodeID, extending: Bool) {
         selectedEdge = nil
+        // Clicking a card shows it, even when it was already selected and a modulator was in the Inspector.
+        inspectedModulator = nil
         if extending {
             if selection.remove(node) == nil { selection.insert(node) }
         } else {
