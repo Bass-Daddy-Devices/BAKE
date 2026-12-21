@@ -82,9 +82,16 @@ extension ProjectFile {
         }
     }
 
-    /// Modulation sources that work alone (2d). Sample & Hold, Math, Logic, Quantizer, Envelope and the
-    /// followers join in 2e, when the Studio can wire their inputs and taps.
-    public static var quickModulatorKinds: [NodeKind] { [.lfo, .random, .macro, .clock] }
+    /// What New Modulator offers (2e-1): the sources, then the processors that shape another signal
+    /// wired to them in the Studio. Envelope and the followers join in 2e-2, with taps.
+    public static var quickModulatorKinds: [NodeKind] {
+        [.lfo, .random, .macro, .clock, .sampleAndHold, .math, .logic, .quantizer]
+    }
+
+    /// Kinds that do little until something is wired into them, so New Modulator opens their Studio.
+    public static func needsInput(_ kind: NodeKind) -> Bool {
+        [.sampleAndHold, .math, .logic, .quantizer].contains(kind)
+    }
 
     /// A modulator holding one `kind` with its controls on the modulator, named "<Title> <n>".
     /// Nil for kinds that aren't in `quickModulatorKinds`.
