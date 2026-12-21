@@ -38,6 +38,10 @@ public final class CanvasModel {
     }
     /// The modulator the Inspector shows instead of the selection (V2); nil shows the selection.
     public var inspectedModulator: NodeID?
+    /// The Dock diamond under the pointer (V2): the cards it drives are outlined.
+    public var hoveredModulator: NodeID?
+    /// Set by the Dock's Rename…: the modulator view focuses its name field, then clears it.
+    public var isRenamingModulator = false
     public private(set) var selectedEdge: Edge?
     /// Changes only when a drag starts, ends, or its target changes, so pins redraw rarely.
     public private(set) var pendingWire: PendingWire?
@@ -86,6 +90,8 @@ public final class CanvasModel {
 
     public func select(_ node: NodeID, extending: Bool) {
         selectedEdge = nil
+        // Clicking a card shows it, even when it was already selected and a modulator was in the Inspector.
+        inspectedModulator = nil
         if extending {
             if selection.remove(node) == nil { selection.insert(node) }
         } else {

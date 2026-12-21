@@ -291,6 +291,8 @@ struct MacroPage: View {
                     parameter: parameter, value: values[parameter.id], node: node.id, project: $project, model: model,
                     modulation: ControlModulation.of(parameter.id, on: node, inputs: inputSummaries)
                 )
+                // A Dock diamond dropped on a pinned control drives it directly (V2).
+                .modulatorDrop(onto: parameter, of: node.id, project: $project)
             }
             if node.kind == .custom, NodeCatalog.parameters(of: node, in: project).isEmpty {
                 Text("Double-click the title to edit inside. Controls ticked there on Page 2 show here.")

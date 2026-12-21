@@ -90,8 +90,9 @@ struct InspectorSectionsTests {
         model.inspectedModulator = NodeID()
         model.select(node, extending: false)
         #expect(model.inspectedModulator == nil)
+        // 2d: clicking the card that's already selected shows that card again (the Dock opened a modulator over it).
         model.inspectedModulator = NodeID()
         model.select(node, extending: false)
-        #expect(model.inspectedModulator != nil, "re-selecting the same node keeps the modulator view")
+        #expect(model.inspectedModulator == nil, "clicking a card shows it, even when it was already selected")
     }
 }

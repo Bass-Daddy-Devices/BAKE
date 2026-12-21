@@ -82,15 +82,9 @@ extension ProjectFile {
         }
     }
 
-    /// Modulation sources that work alone: a control output and no input they need. The rest
-    /// (followers, Envelope) wait for audio taps in the Studio.
-    public static var quickModulatorKinds: [NodeKind] {
-        NodeCategory.modulation.kinds.filter { kind in
-            let pins = defaultPins(of: kind)
-            return pins.contains { $0.direction == .output && $0.signal == .control }
-                && !pins.contains { $0.direction == .input && $0.isRequired }
-        }
-    }
+    /// Modulation sources that work alone (2d). Sample & Hold, Math, Logic, Quantizer, Envelope and the
+    /// followers join in 2e, when the Studio can wire their inputs and taps.
+    public static var quickModulatorKinds: [NodeKind] { [.lfo, .random, .macro, .clock] }
 
     /// A modulator holding one `kind` with its controls on the modulator, named "<Title> <n>".
     /// Nil for kinds that aren't in `quickModulatorKinds`.
@@ -139,5 +133,17 @@ extension ProjectFile {
     /// The modulator output driving a canvas node's control, if one does.
     public func modulator(driving target: NodeID, parameter: ParameterID) -> PinRef? {
         modulationEdge(into: PinRef(node: target, pin: NodeCatalog.modulationPinID(for: parameter)))?.from
+    }
+
+    /// Drives `parameter` of `target` from `output`, replacing whatever drives it now (a modulator or a
+    /// canvas wire). Throws as `assign` does, leaving the project unchanged.
+    public mutating func replaceModulation(of target: NodeID, parameter: ParameterID, with output: PinRef) throws(ConnectionRejection) {
+        let input = PinRef(node: target, pin: NodeCatalog.modulationPinID(for: parameter))
+        if modulationEdge(into: input)?.from == output { return }
+        var changed = self
+        changed.modulationEdges.removeAll { $0.to == input }
+        changed.edges.removeAll { $0.to == input }
+        try changed.assign(output, to: target, parameter: parameter)
+        self = changed
     }
 }
