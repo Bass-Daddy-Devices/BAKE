@@ -254,6 +254,8 @@ private struct InspectorRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.\(row.parameter.id)")
+        // A Dock diamond dropped on the row drives this control (V2).
+        .modulatorDrop(onto: row.parameter, of: node.id, project: $project)
     }
 }
 

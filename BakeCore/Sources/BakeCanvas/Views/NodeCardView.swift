@@ -47,6 +47,8 @@ struct NodeCardView: View, Equatable {
     let model: CanvasModel
     /// Not part of `==`: closures from the app don't change what the card shows.
     let actions: NodeActions
+    /// A Dock diamond dropped on the card away from a pinned control: which modulator, and where.
+    @State private var pendingDrop: PendingModulatorDrop?
 
     /// Position is applied by the workspace, so moving a card doesn't re-render its contents.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -137,6 +139,16 @@ struct NodeCardView: View, Equatable {
             importAudio(node.id, url)
             return true
         }
+        // A Dock diamond dropped on the card (V2): ask which control it drives.
+        .dropDestination(for: String.self) { texts, location in
+            guard let modulator = texts.lazy.compactMap(ModulatorDrop.modulator(in:)).first,
+                  !ModulatorDrop.choices(on: node, in: project).isEmpty else { return false }
+            pendingDrop = PendingModulatorDrop(modulator: modulator, location: location)
+            return true
+        }
+        .popover(item: $pendingDrop, attachmentAnchor: .rect(.rect(CGRect(origin: pendingDrop?.location ?? .zero, size: .zero)))) { drop in
+            ModulatorDropMenu(node: node, modulator: drop.modulator, project: $project) { pendingDrop = nil }
+        }
     }
 
     /// Selected: the card's colour. Unselected: red for problems, else faint — tinted on modulation sources.
@@ -169,6 +181,47 @@ struct NodeCardView: View, Equatable {
             if node.kind == .custom { actions.editInside?(node.id) }
         })
         .help(node.kind == .custom ? "Double-click to edit what's inside" : "")
+    }
+}
+
+private struct PendingModulatorDrop: Identifiable {
+    let id = UUID()
+    let modulator: NodeID
+    let location: CGPoint
+}
+
+/// Which of the card's controls a dropped modulator drives: free ones first, then driven ones with their source.
+private struct ModulatorDropMenu: View {
+    let node: Node
+    let modulator: NodeID
+    @Binding var project: ProjectFile
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Modulate").font(.caption).foregroundStyle(.secondary).padding(.bottom, 2)
+            ForEach(ModulatorDrop.choices(on: node, in: project), id: \.parameter.id) { choice in
+                Button {
+                    $project.edit { try? $0.replaceModulation(of: node.id, parameter: choice.parameter.id,
+                                                              with: PinRef(node: modulator, pin: "out1")) }
+                    dismiss()
+                } label: {
+                    Text(label(for: choice)).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("dropChoice.\(choice.parameter.id)")
+            }
+        }
+        .padding(10)
+        .frame(minWidth: 180)
+    }
+
+    private func label(for choice: ModulatorDrop.Choice) -> String {
+        switch choice.source {
+        case .none: choice.parameter.name
+        case .modulator(_, let name): "\(choice.parameter.name) — \(name)"
+        case .canvasWire: "\(choice.parameter.name) — canvas wire"
+        }
     }
 }
 

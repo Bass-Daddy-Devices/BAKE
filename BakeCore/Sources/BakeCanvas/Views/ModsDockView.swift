@@ -99,3 +99,42 @@ struct ModsDockView: View {
         if model.hoveredModulator == id { model.hoveredModulator = nil }
     }
 }
+
+extension View {
+    /// Dropping a Dock diamond here drives this control (replacing what drove it). Controls that can't be
+    /// modulated, and any other dropped text, are left to the views around them.
+    func modulatorDrop(onto parameter: ParameterDefinition, of node: NodeID, project: Binding<ProjectFile>) -> some View {
+        modifier(ModulatorDropTarget(parameter: parameter, node: node, project: project))
+    }
+}
+
+private struct ModulatorDropTarget: ViewModifier {
+    let parameter: ParameterDefinition
+    let node: NodeID
+    @Binding var project: ProjectFile
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        if parameter.isModulatable {
+            content
+                .overlay {
+                    if isTargeted {
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(SignalType.control.color, lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: String.self) { texts, _ in
+                    guard let modulator = texts.lazy.compactMap(ModulatorDrop.modulator(in:)).first else { return false }
+                    var accepted = false
+                    $project.edit { project in
+                        accepted = (try? project.replaceModulation(of: node, parameter: parameter.id,
+                                                                   with: PinRef(node: modulator, pin: "out1"))) != nil
+                    }
+                    return accepted
+                } isTargeted: { isTargeted = $0 }
+        } else {
+            content
+        }
+    }
+}
