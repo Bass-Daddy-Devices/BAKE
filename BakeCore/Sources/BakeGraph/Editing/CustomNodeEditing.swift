@@ -143,7 +143,8 @@ extension ProjectFile {
     /// Writes an edited `inside` view back into its definition, so every custom node using it changes.
     /// Files are merged and then pruned against the whole document: the inside view can't see the
     /// patch's own Audio nodes, so its file list alone would drop them. Wires to pins a custom node
-    /// no longer has (a port removed, a control no longer promoted) are dropped.
+    /// no longer has (a port removed, a control no longer promoted) are dropped, and so are a
+    /// modulator's assignments and taps on pins it lost (their targets unticked).
     public mutating func storeInside(_ inner: ProjectFile, into definition: UUID) {
         guard let index = customNodes.firstIndex(where: { $0.id == definition }) else { return }
         customNodes[index].nodes = inner.nodes
@@ -156,6 +157,21 @@ extension ProjectFile {
             (instances.contains(edge.from.node) && pin(edge.from) == nil) || (instances.contains(edge.to.node) && pin(edge.to) == nil)
         })
         edges.removeAll { stale.contains($0) }
+        // A modulator's wires are its assignments and taps: drop those on pins it no longer has, and
+        // untick each dropped assignment's control so no empty pin is left on its card.
+        let rigs = modulators.filter { $0.customDefinition == definition }
+        let pinsByRig = Dictionary(uniqueKeysWithValues: rigs.map { ($0.id, Set(NodeCatalog.pins(of: $0, in: self).map(\.id))) })
+        let lost = modulationEdges.filter { edge in
+            if let pins = pinsByRig[edge.from.node] { return !pins.contains(edge.from.pin) }
+            if let pins = pinsByRig[edge.to.node] { return !pins.contains(edge.to.pin) }
+            return false
+        }
+        for edge in lost where pinsByRig[edge.from.node] != nil {
+            if let parameter = NodeCatalog.parameter(forModulationPin: edge.to.pin) {
+                setModulated(parameter, of: edge.to.node, false)
+            }
+        }
+        modulationEdges.removeAll { lost.contains($0) }
     }
 
     /// Adds a custom node using one of the document's definitions, with its controls at the values inside.
