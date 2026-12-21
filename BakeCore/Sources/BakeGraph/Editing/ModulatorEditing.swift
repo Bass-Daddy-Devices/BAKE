@@ -1,5 +1,18 @@
 import Foundation
 
+/// One control a modulator drives.
+public struct ModulatorTarget: Hashable, Sendable {
+    public let target: NodeID
+    public let parameter: ParameterID
+    public let output: PinID
+
+    public init(target: NodeID, parameter: ParameterID, output: PinID) {
+        self.target = target
+        self.parameter = parameter
+        self.output = output
+    }
+}
+
 /// Edits for modulators (V2): custom nodes off the canvas whose edges aren't drawn. A parameter's
 /// `mod.<param>` pin has one source at most, whether a canvas wire or a modulator.
 extension ProjectFile {
@@ -67,5 +80,64 @@ extension ProjectFile {
             let tap = canvas.contains(edge.from.node) && mods.contains(edge.to.node)
             return !assignment && !tap
         }
+    }
+
+    /// Modulation sources that work alone: a control output and no input they need. The rest
+    /// (followers, Envelope) wait for audio taps in the Studio.
+    public static var quickModulatorKinds: [NodeKind] {
+        NodeCategory.modulation.kinds.filter { kind in
+            let pins = defaultPins(of: kind)
+            return pins.contains { $0.direction == .output && $0.signal == .control }
+                && !pins.contains { $0.direction == .input && $0.isRequired }
+        }
+    }
+
+    /// A modulator holding one `kind` with its controls on the modulator, named "<Title> <n>".
+    /// Nil for kinds that aren't in `quickModulatorKinds`.
+    @discardableResult
+    public mutating func addQuickModulator(_ kind: NodeKind) -> NodeID? {
+        guard Self.quickModulatorKinds.contains(kind),
+              let output = Self.defaultPins(of: kind).first(where: { $0.direction == .output && $0.signal == .control })
+        else { return nil }
+        // A Macro can't be promoted: it is already the definition's `macro.1` control.
+        let promotable = Self.canPromote(kind)
+            ? NodeCatalog.definition(for: kind).parameters.filter { $0.role != .hidden }.map(\.id) : []
+        let source = Node(kind: kind, parameters: NodeCatalog.defaultParameters(for: kind),
+                          promoted: promotable.isEmpty ? nil : promotable)
+        let outputs = Node(kind: .customOutput, ports: [CustomPort(id: "out1", name: "Out")])
+        let title = kind.title
+        let taken = customNodes.filter { $0.kind == .modulation && $0.name.hasPrefix(title + " ") }.count
+        let definition = CustomNodeDefinition(
+            name: "\(title) \(taken + 1)", kind: .modulation, nodes: [source, outputs],
+            edges: [Edge(from: PinRef(node: source.id, pin: output.id), to: PinRef(node: outputs.id, pin: "out1"))]
+        )
+        customNodes.append(definition)
+        return addModulator(definition: definition.id)
+    }
+
+    /// A default node's pins, repeated ones included (a Macro's `out1`).
+    private static func defaultPins(of kind: NodeKind) -> [PinDefinition] {
+        NodeCatalog.pins(of: Node(kind: kind, parameters: NodeCatalog.defaultParameters(for: kind)))
+    }
+
+    /// Renames a modulator (its own definition). Blank names are ignored.
+    public mutating func renameModulator(_ id: NodeID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let definition = modulator(id)?.customDefinition,
+              let index = customNodes.firstIndex(where: { $0.id == definition }) else { return }
+        customNodes[index].name = trimmed
+    }
+
+    /// The controls a modulator drives, in assignment order. Taps aren't included.
+    public func modulatorTargets(of id: NodeID) -> [ModulatorTarget] {
+        modulationEdges.compactMap { edge in
+            guard edge.from.node == id, let parameter = NodeCatalog.parameter(forModulationPin: edge.to.pin) else { return nil }
+            return ModulatorTarget(target: edge.to.node, parameter: parameter, output: edge.from.pin)
+        }
+    }
+
+    /// The modulator output driving a canvas node's control, if one does.
+    public func modulator(driving target: NodeID, parameter: ParameterID) -> PinRef? {
+        modulationEdge(into: PinRef(node: target, pin: NodeCatalog.modulationPinID(for: parameter)))?.from
     }
 }
