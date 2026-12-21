@@ -99,11 +99,17 @@ extension ProjectFile {
 
     /// Stores a value after checking it against the catalog (numbers clamped); wrong types are ignored.
     public mutating func setParameter(_ parameter: ParameterID, of node: NodeID, to value: ParameterValue) {
-        guard let index = index(of: node),
-              let definition = NodeCatalog.parameter(parameter, of: nodes[index], in: self),
-              let resolved = NodeCatalog.resolve(value, for: definition) else { return }
-        nodes[index].parameters[parameter] = resolved
-        normalizePins(of: [node])
+        if let index = index(of: node) {
+            guard let definition = NodeCatalog.parameter(parameter, of: nodes[index], in: self),
+                  let resolved = NodeCatalog.resolve(value, for: definition) else { return }
+            nodes[index].parameters[parameter] = resolved
+            normalizePins(of: [node])
+        } else if let index = modulators.firstIndex(where: { $0.id == node }) {
+            // A modulator (V2): edited like a custom node's control; it has no canvas pins to normalise.
+            guard let definition = NodeCatalog.parameter(parameter, of: modulators[index], in: self),
+                  let resolved = NodeCatalog.resolve(value, for: definition) else { return }
+            modulators[index].parameters[parameter] = resolved
+        }
     }
 
     /// Ticks or unticks a Page 2 parameter. Unticking removes the wire on its spawned pin too.

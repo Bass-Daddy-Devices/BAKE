@@ -68,4 +68,14 @@ struct QuickModulatorTests {
         #expect(project.modulator(driving: filters, parameter: "q") == PinRef(node: id, pin: "out1"))
         #expect(project.modulator(driving: filters, parameter: "drive") == nil)
     }
+
+    @Test func setParameterEditsAModulatorsControl() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.lfo)
+        let id = try #require(added)
+        let lfo = try #require(project.modulator(id).flatMap { project.definition(of: $0) }?.nodes.first { $0.kind == .lfo })
+        let rate = CustomNodeDefinition.promotedParameter("rate", of: lfo.id)
+        project.setParameter(rate, of: id, to: .number(3))
+        #expect(project.modulator(id)?.parameters[rate] == .number(3))
+    }
 }
