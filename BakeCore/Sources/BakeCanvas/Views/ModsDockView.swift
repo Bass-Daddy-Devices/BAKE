@@ -56,9 +56,14 @@ struct ModsDockView: View {
             else if model.hoveredModulator == modulator.id { model.hoveredModulator = nil }
         }
         .draggable(ModulatorDrop.payload(for: modulator.id)) {
+            // A drag preview gets no proposed size: fixedSize keeps the name from collapsing to "…".
             Label(name, systemImage: "diamond.fill")
+                .font(.caption)
                 .foregroundStyle(SignalType.control.color)
-                .padding(4)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: Capsule())
         }
         .contextMenu {
             Button("Inspect") { inspect(modulator.id) }
