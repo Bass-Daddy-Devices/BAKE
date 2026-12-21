@@ -7,10 +7,21 @@ public struct InspectorSections: Equatable, Sendable {
         public let isPinned: Bool
     }
 
-    /// A control that can be modulated, and whether it's ticked (which adds its `mod.<param>` pin).
+    /// Where a control's modulation comes from.
+    public enum ModulationSource: Equatable, Sendable {
+        /// Not modulated, or ticked with nothing connected.
+        case none
+        /// A modulator (V2), named as the Inspector shows it.
+        case modulator(NodeID, name: String)
+        /// A V1 wire on the canvas.
+        case canvasWire
+    }
+
+    /// A control that can be modulated, whether it's ticked (which adds its `mod.<param>` pin), and what drives it.
     public struct ModulationRow: Equatable, Sendable {
         public let parameter: ParameterDefinition
         public let isModulated: Bool
+        public let source: ModulationSource
     }
 
     public let title: String
@@ -26,7 +37,17 @@ public struct InspectorSections: Equatable, Sendable {
         let rows = visible.map { Row(parameter: $0, isPinned: pinned.contains($0.id)) }
         parameters = rows.filter { $0.parameter.role == .macro }
         settings = rows.filter { $0.parameter.role == .setting }
-        modulation = visible.filter(\.isModulatable).map { ModulationRow(parameter: $0, isModulated: node.modulated.contains($0.id)) }
+        modulation = visible.filter(\.isModulatable).map { parameter in
+            let pin = PinRef(node: node.id, pin: NodeCatalog.modulationPinID(for: parameter.id))
+            let source: ModulationSource = if let driver = project.modulator(driving: node.id, parameter: parameter.id) {
+                .modulator(driver.node, name: project.modulator(driver.node).flatMap { project.definition(of: $0) }?.name ?? "Modulator")
+            } else if project.edge(into: pin) != nil {
+                .canvasWire
+            } else {
+                .none
+            }
+            return ModulationRow(parameter: parameter, isModulated: node.modulated.contains(parameter.id), source: source)
+        }
     }
 
     /// The card face's controls: the pinned ones, in pin order, skipping any the node doesn't have or a setting hides.

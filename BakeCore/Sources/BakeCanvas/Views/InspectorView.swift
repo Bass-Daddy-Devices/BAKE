@@ -1,7 +1,8 @@
 import BakeGraph
 import SwiftUI
 
-/// The right-hand Inspector (V2): every control of the selected node, each with a pin that also puts it on the card.
+/// The right-hand Inspector (V2): every control of the selected node, each with a pin that also puts it on the card,
+/// or a modulator when one is being inspected.
 struct InspectorView: View {
     /// The selected node as shown (slider previews applied); nil when nothing, or several nodes, are selected.
     let node: Node?
@@ -10,8 +11,18 @@ struct InspectorView: View {
     var inputSummaries: [PinID: NodeSummary] = [:]
 
     var body: some View {
+        // Slider previews show while dragging, on a modulator as on a card.
+        let shown = model.displayed(project)
         Group {
-            if let node {
+            if let id = model.inspectedModulator, let modulator = shown.modulator(id) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        modulatorView(modulator, in: shown)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if let node {
                 let sections = InspectorSections(node: node, in: project)
                 let values = NodeCatalog.resolvedParameters(of: node, in: project)
                 ScrollView {
@@ -41,7 +52,7 @@ struct InspectorView: View {
         .accessibilityIdentifier("inspector")
     }
 
-    /// Page 2's ticks (V1 wiring): ticking adds the control's `mod.<param>` pin; unticking removes its wire.
+    /// Each control's modulation: + Mod when nothing drives it, else its source with Trim and unlink.
     @ViewBuilder
     private func modulationSection(_ rows: [InspectorSections.ModulationRow], node: Node) -> some View {
         Text("Modulation").font(.caption).foregroundStyle(.secondary)
@@ -49,14 +60,159 @@ struct InspectorView: View {
             Text("Nothing to modulate").font(.caption).foregroundStyle(.tertiary)
         }
         ForEach(rows, id: \.parameter.id) { row in
-            Toggle(row.parameter.name, isOn: Binding(
-                get: { row.isModulated },
-                set: { isOn in $project.edit { $0.setModulated(row.parameter.id, of: node.id, isOn) } }
-            ))
-            .toggleStyle(.checkbox)
-            .font(.caption)
-            .accessibilityIdentifier("modulate.\(row.parameter.id)")
+            HStack(spacing: 6) {
+                Text(row.parameter.name).font(.caption)
+                Spacer()
+                switch row.source {
+                case .none:
+                    if row.isModulated {
+                        Button("Remove Pin", systemImage: "minus.circle") {
+                            $project.edit { $0.setModulated(row.parameter.id, of: node.id, false) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Take the empty modulation pin off the card")
+                        .accessibilityIdentifier("removePin.\(row.parameter.id)")
+                    }
+                    addModulationMenu(for: row.parameter.id, of: node)
+                case .modulator(let id, let name):
+                    Button(name) { model.inspectedModulator = id }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                        .help("Show \(name)")
+                        .accessibilityIdentifier("modulator.\(row.parameter.id)")
+                    Button("Unlink", systemImage: "xmark.circle") {
+                        // Unticking removes the modulator's edge too, and leaves no empty pin on the card.
+                        $project.edit { $0.setModulated(row.parameter.id, of: node.id, false) }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Stop \(name) driving \(row.parameter.name)")
+                    .accessibilityIdentifier("unlink.\(row.parameter.id)")
+                case .canvasWire:
+                    Text("From canvas wire").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if row.source != .none {
+                trimSlider(row.parameter.id, of: node)
+            }
         }
+    }
+
+    /// + Mod: an existing modulator, a new one, or a pin for a canvas wire (V1). Modulators belong to the
+    /// project, so inside a custom node only the canvas wire is offered.
+    private func addModulationMenu(for parameter: ParameterID, of node: Node) -> some View {
+        Menu("Add Modulation", systemImage: "plus") {
+            if !model.isEditingInside {
+                ForEach(project.modulators, id: \.id) { modulator in
+                    let name = project.definition(of: modulator)?.name ?? "Modulator"
+                    let outputs = NodeCatalog.pins(of: modulator, in: project).filter { $0.direction == .output }
+                    ForEach(outputs, id: \.id) { output in
+                        let label = outputs.count == 1 ? name : "\(name) › \(NodeCatalog.label(of: output.id, on: modulator, in: project))"
+                        Button(label) {
+                            $project.edit { try? $0.assign(PinRef(node: modulator.id, pin: output.id), to: node.id, parameter: parameter) }
+                        }
+                    }
+                }
+                Menu("New Modulator") {
+                    ForEach(ProjectFile.quickModulatorKinds, id: \.self) { kind in
+                        Button(kind.title) {
+                            // Creating and assigning is one edit, so one undo step.
+                            $project.edit { project in
+                                guard let modulator = project.addQuickModulator(kind) else { return }
+                                try? project.assign(PinRef(node: modulator, pin: "out1"), to: node.id, parameter: parameter)
+                            }
+                        }
+                        .accessibilityIdentifier("newModulator.\(kind.rawValue)")
+                    }
+                }
+                Divider()
+            }
+            Button("Wire on Canvas") { $project.edit { $0.setModulated(parameter, of: node.id, true) } }
+        }
+        .labelStyle(.iconOnly)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Modulate this control")
+        .accessibilityIdentifier("addModulation.\(parameter)")
+    }
+
+    /// −1…+1, previewed while dragging and written once on release (one undo step), like the old knob.
+    private func trimSlider(_ parameter: ParameterID, of node: Node) -> some View {
+        let trim = node.modulationTrims[parameter] ?? 1
+        return HStack(spacing: 6) {
+            Text("Trim").font(.caption2).foregroundStyle(.secondary)
+            Slider(
+                value: Binding(get: { trim }, set: { model.previewTrim($0, for: parameter, of: node.id) }),
+                in: -1...1,
+                onEditingChanged: { editing in if !editing { $project.edit { model.commitTrim(in: &$0) } } }
+            )
+            .controlSize(.mini)
+            .accessibilityLabel("Trim")
+            .accessibilityValue(trim.formatted(.number.precision(.fractionLength(2))))
+            .accessibilityIdentifier("trim.\(parameter)")
+        }
+    }
+
+    /// A modulator in place of the selection: its name, its controls, what it drives, and Delete.
+    @ViewBuilder
+    private func modulatorView(_ modulator: Node, in shown: ProjectFile) -> some View {
+        let sections = InspectorSections(node: modulator, in: shown)
+        let values = NodeCatalog.resolvedParameters(of: modulator, in: shown)
+        Button("Back", systemImage: "chevron.left") { model.inspectedModulator = nil }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("inspectorBack")
+        ModulatorNameField(name: sections.title) { name in
+            $project.edit { $0.renameModulator(modulator.id, to: name) }
+        }
+        Text("Controls").font(.caption).foregroundStyle(.secondary)
+        if sections.parameters.isEmpty {
+            Text("None").font(.caption).foregroundStyle(.tertiary)
+        }
+        ForEach(sections.parameters, id: \.parameter.id) { row in
+            ParameterControl(parameter: row.parameter, value: values[row.parameter.id], node: modulator.id,
+                             project: $project, model: model)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("row.\(row.parameter.id)")
+        }
+        Divider()
+        Text("Targets").font(.caption).foregroundStyle(.secondary)
+        let targets = shown.modulatorTargets(of: modulator.id)
+        if targets.isEmpty {
+            Text("Not driving anything").font(.caption).foregroundStyle(.tertiary)
+        }
+        ForEach(targets, id: \.self) { target in
+            if let node = shown.node(target.target) {
+                let card = shown.definition(of: node)?.name ?? node.kind.title
+                let control = NodeCatalog.parameter(target.parameter, of: node, in: shown)?.name ?? target.parameter
+                HStack(spacing: 6) {
+                    Text("\(card) › \(control)").font(.caption)
+                    Spacer()
+                    Button("Unlink", systemImage: "xmark.circle") {
+                        $project.edit { $0.setModulated(target.parameter, of: target.target, false) }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Stop driving \(control)")
+                    .accessibilityIdentifier("unlink.\(target.parameter)")
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("target.\(target.parameter)")
+                trimSlider(target.parameter, of: node)
+            }
+        }
+        Divider()
+        Button("Delete Modulator", systemImage: "trash", role: .destructive) {
+            // Untick the targets so no empty pins appear on their cards; all one undo step.
+            $project.edit { project in
+                for target in project.modulatorTargets(of: modulator.id) {
+                    project.setModulated(target.parameter, of: target.target, false)
+                }
+                project.removeModulator(modulator.id)
+            }
+            model.inspectedModulator = nil
+        }
+        .accessibilityIdentifier("deleteModulator")
     }
 
     @ViewBuilder
@@ -119,5 +275,22 @@ private struct PromoteSection: View {
                 .font(.caption)
             }
         }
+    }
+}
+
+/// A modulator's name, edited in place and written on Return.
+private struct ModulatorNameField: View {
+    let name: String
+    let onCommit: (String) -> Void
+    @State private var draft = ""
+
+    var body: some View {
+        TextField("Name", text: $draft)
+            .font(.headline)
+            .textFieldStyle(.plain)
+            .onAppear { draft = name }
+            .onChange(of: name) { draft = name }
+            .onSubmit { if draft != name { onCommit(draft) } }
+            .accessibilityIdentifier("modulatorName")
     }
 }

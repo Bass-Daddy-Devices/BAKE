@@ -33,7 +33,11 @@ public final class CanvasModel {
     public var viewport = Viewport()
     /// Size of the canvas view, for zooming around its centre and placing new nodes.
     public var viewSize: CGSize = .zero
-    public private(set) var selection: Set<NodeID> = []
+    public private(set) var selection: Set<NodeID> = [] {
+        didSet { if selection != oldValue { inspectedModulator = nil } }
+    }
+    /// The modulator the Inspector shows instead of the selection (V2); nil shows the selection.
+    public var inspectedModulator: NodeID?
     public private(set) var selectedEdge: Edge?
     /// Changes only when a drag starts, ends, or its target changes, so pins redraw rarely.
     public private(set) var pendingWire: PendingWire?

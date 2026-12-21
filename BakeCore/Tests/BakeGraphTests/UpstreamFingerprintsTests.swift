@@ -89,4 +89,62 @@ struct UpstreamFingerprintsTests {
         graph.connect(b, to: a)
         #expect(graph.project.upstreamFingerprints().count == 2)
     }
+
+    /// Filters → Print, with Filters' Cutoff driven by a quick LFO modulator; an unrelated Reverse.
+    private struct Modulated {
+        var project: ProjectFile
+        let filters: NodeID, print: NodeID, unrelated: NodeID, modulator: NodeID, rate: ParameterID
+
+        init() throws {
+            var graph = TestGraph()
+            filters = graph.add(.filters)
+            print = graph.add(.print)
+            unrelated = graph.add(.reverse)
+            graph.connect(filters, to: print)
+            var project = graph.project
+            let added = project.addQuickModulator(.lfo)
+            let modulator = try #require(added)
+            let lfo = try #require(project.modulator(modulator).flatMap { project.definition(of: $0) }?.nodes.first { $0.kind == .lfo })
+            try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+            self.project = project
+            self.modulator = modulator
+            rate = CustomNodeDefinition.promotedParameter("rate", of: lfo.id)
+        }
+    }
+
+    @Test func editingAModulatorMakesItsTargetsAndWhatFollowsStale() throws {
+        var mod = try Modulated()
+        let before = mod.project.upstreamFingerprints()
+        mod.project.setParameter(mod.rate, of: mod.modulator, to: .number(7))
+        let after = mod.project.upstreamFingerprints()
+        #expect(after[mod.filters] != before[mod.filters])
+        #expect(after[mod.print] != before[mod.print])
+        #expect(after[mod.unrelated] == before[mod.unrelated])
+    }
+
+    @Test func renamingAModulatorsDefinitionCounts() throws {
+        var mod = try Modulated()
+        let before = mod.project.upstreamFingerprints()
+        mod.project.renameModulator(mod.modulator, to: "Wobble")
+        // The definition is hashed whole, as a custom node's is; a rename re-bakes, which is harmless.
+        #expect(mod.project.upstreamFingerprints()[mod.unrelated] == before[mod.unrelated])
+    }
+
+    @Test func unlinkingOrTrimmingMakesTheTargetStale() throws {
+        var mod = try Modulated()
+        let before = mod.project.upstreamFingerprints()
+        mod.project.unlink(target: mod.filters, parameter: "cutoff")
+        #expect(mod.project.upstreamFingerprints()[mod.filters] != before[mod.filters])
+        try mod.project.assign(PinRef(node: mod.modulator, pin: "out1"), to: mod.filters, parameter: "cutoff")
+        #expect(mod.project.upstreamFingerprints()[mod.filters] == before[mod.filters])
+        mod.project.setTrim(-0.5, for: "cutoff", of: mod.filters)
+        #expect(mod.project.upstreamFingerprints()[mod.filters] != before[mod.filters])
+    }
+
+    @Test func anUnassignedModulatorChangesNoFingerprint() {
+        var chain = Chain()
+        let before = chain.project.upstreamFingerprints()
+        chain.project.addQuickModulator(.lfo)
+        #expect(chain.project.upstreamFingerprints() == before)
+    }
 }

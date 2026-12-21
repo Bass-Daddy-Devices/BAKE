@@ -78,4 +78,28 @@ struct ModulatorRenderTests {
         let dry = try await base(in: directory).patch.render(in: directory.appendingPathComponent("dry"), chunkFrames: 777)
         #expect(dry["main"] != samples, "the follower must actually move the sound")
     }
+
+    @Test func aQuickLFORendersLikeTheWiredLFO() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var wired = try base(in: directory)
+        let lfo = wired.patch.graph.add(.lfo, NodeCatalog.defaultParameters(for: .lfo).merging(lfoSettings) { $1 })
+        wired.patch.wire(lfo, "out", to: wired.filters, cutoff)
+
+        var quick = try base(in: directory)
+        let added = quick.patch.graph.project.addQuickModulator(.lfo)
+        let modulator = try #require(added)
+        let inner = try #require(quick.patch.graph.project.modulator(modulator)
+            .flatMap { quick.patch.graph.project.definition(of: $0) }?.nodes.first { $0.kind == .lfo })
+        for (parameter, value) in lfoSettings {
+            quick.patch.graph.project.setParameter(CustomNodeDefinition.promotedParameter(parameter, of: inner.id), of: modulator, to: value)
+        }
+        try quick.patch.graph.project.assign(PinRef(node: modulator, pin: "out1"), to: quick.filters, parameter: "cutoff")
+
+        let expected = try await wired.patch.render(in: directory.appendingPathComponent("wired"), chunkFrames: 777)
+        let actual = try await quick.patch.render(in: directory.appendingPathComponent("quick"), chunkFrames: 777)
+        let samples = try #require(expected["main"])
+        #expect(actual["main"] == samples)
+    }
 }
