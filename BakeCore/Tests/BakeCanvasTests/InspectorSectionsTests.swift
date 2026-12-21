@@ -65,4 +65,33 @@ struct InspectorSectionsTests {
         #expect(rows.contains("smooth"))
         #expect(!rows.contains("grain"), "Grain only shows in granular mode")
     }
+
+    @Test func modulationRowsSayWhereTheModulationComesFrom() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: CanvasPoint(x: 0, y: 0))
+        let lfo = project.addNode(.lfo, at: CanvasPoint(x: -300, y: 0))
+        let added = project.addQuickModulator(.random)
+        let modulator = try #require(added)
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+        project.setModulated("q", of: filters, true)
+        try project.connect(from: PinRef(node: lfo, pin: "out"), to: PinRef(node: filters, pin: "mod.q"))
+        project.setModulated("drive", of: filters, true)
+        let node = try #require(project.node(filters))
+        let sources = Dictionary(uniqueKeysWithValues: InspectorSections(node: node, in: project).modulation.map { ($0.parameter.id, $0.source) })
+        #expect(sources["cutoff"] == .modulator(modulator, name: "Random 1"))
+        #expect(sources["q"] == .canvasWire)
+        #expect(sources["drive"] == InspectorSections.ModulationSource.none, "ticked with nothing connected")
+        #expect(sources["type"] == InspectorSections.ModulationSource.none)
+    }
+
+    @MainActor @Test func changingTheSelectionLeavesTheModulatorView() {
+        let model = CanvasModel()
+        let node = NodeID()
+        model.inspectedModulator = NodeID()
+        model.select(node, extending: false)
+        #expect(model.inspectedModulator == nil)
+        model.inspectedModulator = NodeID()
+        model.select(node, extending: false)
+        #expect(model.inspectedModulator != nil, "re-selecting the same node keeps the modulator view")
+    }
 }
