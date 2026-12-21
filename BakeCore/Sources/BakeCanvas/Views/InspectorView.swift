@@ -162,7 +162,7 @@ struct InspectorView: View {
         Button("Back", systemImage: "chevron.left") { model.inspectedModulator = nil }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("inspectorBack")
-        ModulatorNameField(name: sections.title) { name in
+        ModulatorNameField(name: sections.title, model: model) { name in
             $project.edit { $0.renameModulator(modulator.id, to: name) }
         }
         Text("Controls").font(.caption).foregroundStyle(.secondary)
@@ -281,16 +281,27 @@ private struct PromoteSection: View {
 /// A modulator's name, edited in place and written on Return.
 private struct ModulatorNameField: View {
     let name: String
+    let model: CanvasModel
     let onCommit: (String) -> Void
     @State private var draft = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField("Name", text: $draft)
             .font(.headline)
             .textFieldStyle(.plain)
-            .onAppear { draft = name }
+            .focused($isFocused)
+            .onAppear { draft = name; takeRenameRequest() }
             .onChange(of: name) { draft = name }
+            .onChange(of: model.isRenamingModulator) { takeRenameRequest() }
             .onSubmit { if draft != name { onCommit(draft) } }
             .accessibilityIdentifier("modulatorName")
+    }
+
+    /// The Dock's Rename… asks for the name field once.
+    private func takeRenameRequest() {
+        guard model.isRenamingModulator else { return }
+        model.isRenamingModulator = false
+        isFocused = true
     }
 }

@@ -1,0 +1,101 @@
+import BakeGraph
+import SwiftUI
+
+/// The Active Mods Dock (V2): one diamond per modulator, and + for a new one. Click to inspect, hover to
+/// outline what it drives, drag onto a control to assign it.
+struct ModsDockView: View {
+    @Binding var project: ProjectFile
+    let model: CanvasModel
+    /// Opens the Inspector when a diamond is clicked while it's hidden.
+    let showInspector: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(project.modulators, id: \.id) { modulator in
+                diamond(modulator)
+            }
+            Menu("Add Modulator", systemImage: "plus") {
+                Menu("New Modulator") {
+                    ForEach(ProjectFile.quickModulatorKinds, id: \.self) { kind in
+                        Button(kind.title) { add(kind) }
+                            .accessibilityIdentifier("dockNewModulator.\(kind.rawValue)")
+                    }
+                }
+            }
+            .labelStyle(.iconOnly)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Add a modulator")
+            .accessibilityIdentifier("addModulator")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Modulators")
+        .accessibilityIdentifier("modsDock")
+    }
+
+    private func diamond(_ modulator: Node) -> some View {
+        let name = project.definition(of: modulator)?.name ?? "Modulator"
+        let isInspected = model.inspectedModulator == modulator.id
+        return Button { inspect(modulator.id) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: isInspected ? "diamond.fill" : "diamond")
+                    .font(.title3)
+                    .foregroundStyle(SignalType.control.color)
+                Text(name).font(.caption2).lineLimit(1)
+            }
+            .frame(minWidth: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { model.hoveredModulator = modulator.id }
+            else if model.hoveredModulator == modulator.id { model.hoveredModulator = nil }
+        }
+        .draggable(ModulatorDrop.payload(for: modulator.id)) {
+            Label(name, systemImage: "diamond.fill")
+                .foregroundStyle(SignalType.control.color)
+                .padding(4)
+        }
+        .contextMenu {
+            Button("Inspect") { inspect(modulator.id) }
+            Button("Rename…") {
+                inspect(modulator.id)
+                model.isRenamingModulator = true
+            }
+            Divider()
+            Button("Delete Modulator", role: .destructive) { delete(modulator.id) }
+        }
+        .help("\(name): click to inspect, drag onto a control to modulate it")
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isInspected ? .isSelected : [])
+        .accessibilityIdentifier("mod.\(modulator.id.rawValue.uuidString)")
+    }
+
+    /// A new modulator, unassigned, opened in the Inspector so its controls can be set before dragging it.
+    private func add(_ kind: NodeKind) {
+        var added: NodeID?
+        $project.edit { added = $0.addQuickModulator(kind) }
+        if let added { inspect(added) }
+    }
+
+    private func inspect(_ id: NodeID) {
+        model.inspectedModulator = id
+        showInspector()
+    }
+
+    /// As the Inspector's Delete Modulator: untick its targets so no empty pins are left. One undo step.
+    private func delete(_ id: NodeID) {
+        $project.edit { project in
+            for target in project.modulatorTargets(of: id) {
+                project.setModulated(target.parameter, of: target.target, false)
+            }
+            project.removeModulator(id)
+        }
+        if model.inspectedModulator == id { model.inspectedModulator = nil }
+        if model.hoveredModulator == id { model.hoveredModulator = nil }
+    }
+}

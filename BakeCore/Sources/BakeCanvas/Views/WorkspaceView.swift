@@ -198,6 +198,8 @@ public struct WorkspaceView: View {
                 (0..<count).map { BatchFile(path: "#\($0 + 1)") }
             }) { $1 }, wordLists: actions.wordLists
         )
+        // The cards the Dock diamond under the pointer drives.
+        let highlighted = ModulatorDrop.targets(of: model.hoveredModulator, in: project)
         ZStack(alignment: .topLeading) {
             DotGrid(viewport: model.viewport)
                 .accessibilityHidden(true)
@@ -255,6 +257,7 @@ public struct WorkspaceView: View {
                     outputSummaries: CardInputs.outputs(of: node, from: outputSummaries),
                     definition: shown.definition(of: node),
                     hiddenPins: NodeLayout.hiddenPins(of: node, in: shown),
+                    isModulationHighlighted: highlighted.contains(node.id),
                     project: canvas, model: model, actions: cardActions
                 )
                     .equatable()
@@ -273,6 +276,13 @@ public struct WorkspaceView: View {
                     saveToLibrary: actions.saveCustomNodeToLibrary.map { save in { save(editing) } },
                     export: actions.exportCustomNode.map { export in { export(editing) } }
                 )
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // Modulators belong to the patch: the Dock hides while editing inside a custom node.
+            if editing == nil {
+                ModsDockView(project: $project, model: model, showInspector: { isInspectorShown = true })
+                    .padding(16)
             }
         }
         .popover(item: $search, attachmentAnchor: .rect(.rect(CGRect(origin: search?.point ?? .zero, size: .zero)))) { spot in

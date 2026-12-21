@@ -41,6 +41,8 @@ struct NodeCardView: View, Equatable {
     /// Spawned pins a modulator drives (`NodeLayout.hiddenPins`): they live in the project's
     /// modulation edges, which `==` doesn't otherwise see.
     var hiddenPins: Set<PinID> = []
+    /// The Dock diamond under the pointer drives this card (V2): a teal outline.
+    var isModulationHighlighted = false
     @Binding var project: ProjectFile
     let model: CanvasModel
     /// Not part of `==`: closures from the app don't change what the card shows.
@@ -61,6 +63,7 @@ struct NodeCardView: View, Equatable {
             && lhs.inputSummaries == rhs.inputSummaries && lhs.outputSummaries == rhs.outputSummaries
             && lhs.definition == rhs.definition && lhs.isFileMissing == rhs.isFileMissing && lhs.node.ports == rhs.node.ports && lhs.node.promoted == rhs.node.promoted
             && lhs.node.pinnedParameters == rhs.node.pinnedParameters && lhs.hiddenPins == rhs.hiddenPins
+            && lhs.isModulationHighlighted == rhs.isModulationHighlighted
     }
 
     private var title: String { definition?.name ?? node.kind.title }
@@ -106,6 +109,14 @@ struct NodeCardView: View, Equatable {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(borderColor, lineWidth: isSelected || !issues.isEmpty ? 2 : 1)
         )
+        .overlay {
+            if isModulationHighlighted {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(SignalType.control.color, lineWidth: 3)
+                    .padding(-4)
+                    .allowsHitTesting(false)
+            }
+        }
         .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
