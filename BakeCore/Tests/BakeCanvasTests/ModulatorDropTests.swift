@@ -1,0 +1,54 @@
+import BakeGraph
+import Foundation
+import Testing
+@testable import BakeCanvas
+
+/// V2 (2d): what a dragged Dock diamond carries, and what a drop on a card offers.
+struct ModulatorDropTests {
+    @Test func thePayloadRoundTripsAndOtherTextIsIgnored() {
+        let id = NodeID()
+        #expect(ModulatorDrop.modulator(in: ModulatorDrop.payload(for: id)) == id)
+        #expect(ModulatorDrop.modulator(in: "hello") == nil)
+        #expect(ModulatorDrop.modulator(in: "bake-modulator:not-a-uuid") == nil)
+        #expect(ModulatorDrop.modulator(in: id.rawValue.uuidString) == nil)
+    }
+
+    @Test func aCardOffersFreeControlsFirstThenDrivenOnes() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: CanvasPoint())
+        let added = project.addQuickModulator(.lfo)
+        let modulator = try #require(added)
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+        let node = try #require(project.node(filters))
+        let choices = ModulatorDrop.choices(on: node, in: project)
+        let ids = choices.map(\.parameter.id)
+        #expect(Array(ids.prefix(3)) == ["type", "q", "drive"], "free controls first, in catalog order")
+        #expect(ids.last == "cutoff")
+        #expect(choices.last?.source == .modulator(modulator, name: "LFO 1"))
+        #expect(Set(ids) == Set(InspectorSections(node: node, in: project).modulation.map(\.parameter.id)))
+    }
+
+    @Test func aCardWithNothingToModulateOffersNothing() throws {
+        var project = ProjectFile()
+        let print = project.addNode(.print, at: CanvasPoint())
+        let node = try #require(project.node(print))
+        #expect(InspectorSections(node: node, in: project).modulation.isEmpty, "Print has no modulatable controls")
+        #expect(ModulatorDrop.choices(on: node, in: project).isEmpty)
+    }
+
+    @Test func hoveringOutlinesTheCardsAModulatorDrives() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: CanvasPoint())
+        let delay = project.addNode(.delay, at: CanvasPoint())
+        _ = project.addNode(.reverb, at: CanvasPoint())
+        let added = project.addQuickModulator(.random)
+        let modulator = try #require(added)
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "q")
+        let delayNode = try #require(project.node(delay))
+        let delayControl = try #require(InspectorSections(node: delayNode, in: project).modulation.first)
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: delay, parameter: delayControl.parameter.id)
+        #expect(ModulatorDrop.targets(of: modulator, in: project) == [filters, delay])
+        #expect(ModulatorDrop.targets(of: nil, in: project).isEmpty)
+    }
+}
