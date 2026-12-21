@@ -326,4 +326,73 @@ final class CanvasUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(source.waitForExistence(timeout: 2), "undo didn't restore the modulator")
     }
+
+    /// V2 (2d): + in the Dock adds an unassigned modulator and inspects it; clicking its diamond comes back to it.
+    @MainActor
+    func testTheDockAddsAndInspectsModulators() {
+        let app = launchWithNewDocument()
+        let dock = app.descendants(matching: .any)["modsDock"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 2), "no Dock")
+        dock.descendants(matching: .any)["addModulator"].firstMatch.click()
+        app.menuItems["New Modulator"].firstMatch.hover()
+        let lfo = app.menuItems["dockNewModulator.lfo"].firstMatch
+        XCTAssertTrue(lfo.waitForExistence(timeout: 2))
+        lfo.click()
+
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        let name = inspector.textFields["modulatorName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 2), "the new modulator isn't inspected")
+        XCTAssertEqual(name.value as? String, "LFO 1")
+        let diamond = dock.buttons["LFO 1"].firstMatch
+        XCTAssertTrue(diamond.exists, "no LFO 1 diamond")
+
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        select(card, titled: "Filters")
+        XCTAssertTrue(name.waitForNonExistence(timeout: 2), "selecting a card should leave the modulator view")
+        diamond.click()
+        XCTAssertTrue(name.waitForExistence(timeout: 2), "clicking the diamond didn't inspect it")
+    }
+
+    /// V2 (2d): drag a diamond onto Cutoff's Inspector row to assign it.
+    @MainActor
+    func testDraggingADiamondOntoARowAssignsIt() {
+        let app = launchWithNewDocument()
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        let dock = app.descendants(matching: .any)["modsDock"].firstMatch
+        dock.descendants(matching: .any)["addModulator"].firstMatch.click()
+        app.menuItems["New Modulator"].firstMatch.hover()
+        let random = app.menuItems["dockNewModulator.random"].firstMatch
+        XCTAssertTrue(random.waitForExistence(timeout: 2))
+        random.click()
+        select(card, titled: "Filters")
+
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        let row = inspector.descendants(matching: .any)["row.cutoff"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 2))
+        dock.buttons["Random 1"].firstMatch.press(forDuration: 0.5, thenDragTo: row)
+        let source = inspector.descendants(matching: .any)["modulator.cutoff"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 3), "the drop didn't assign Random 1 to Cutoff")
+        XCTAssertEqual(source.label, "Random 1")
+    }
+
+    /// V2 (2d): modulators belong to the patch; the Dock hides inside a custom node.
+    @MainActor
+    func testTheDockHidesInsideACustomNode() {
+        let app = launchWithNewDocument()
+        let dock = app.descendants(matching: .any)["modsDock"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 2))
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        select(card, titled: "Filters")
+        app.typeKey("g", modifierFlags: [.command])
+        let custom = app.descendants(matching: .any)["node.custom"].firstMatch
+        XCTAssertTrue(custom.waitForExistence(timeout: 2), "grouping didn't make a custom node")
+        custom.staticTexts.firstMatch.doubleClick()
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 2), "the Dock shows inside a custom node")
+    }
 }
