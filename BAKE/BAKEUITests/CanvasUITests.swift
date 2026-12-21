@@ -34,6 +34,14 @@ final class CanvasUITests: XCTestCase {
         matches.element(boundBy: matches.count - 1).click()
     }
 
+    /// The Inspector's **+ Mod** menu for `parameter`, opened.
+    @MainActor
+    private func openAddModulation(_ parameter: String, in app: XCUIApplication) {
+        let add = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["addModulation.\(parameter)"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 2), "no + Mod for \(parameter)")
+        add.click()
+    }
+
     /// Selects a card by clicking its title, so the Inspector shows it.
     @MainActor
     private func select(_ card: XCUIElement, titled title: String) {
@@ -126,10 +134,8 @@ final class CanvasUITests: XCTestCase {
         let card = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         select(card, titled: "Filters")
-        let tick = app.descendants(matching: .any)["inspector"].firstMatch.checkBoxes["modulate.cutoff"]
-        XCTAssertTrue(tick.waitForExistence(timeout: 2))
-        tick.click()
-        XCTAssertEqual(tick.value as? Int, 1, "checkbox click did not toggle")
+        openAddModulation("cutoff", in: app)
+        app.menuItems["Wire on Canvas"].firstMatch.click()
 
         let pin = app.descendants(matching: .any)["pin.mod.cutoff"].firstMatch
         XCTAssertTrue(pin.waitForExistence(timeout: 2))
@@ -233,7 +239,7 @@ final class CanvasUITests: XCTestCase {
         animate.click()
     }
 
-    /// Owner report: modulation gave no feedback. Ticking a parameter in the Inspector puts a lane under its
+    /// Owner report: modulation gave no feedback. Ticking a parameter (+ Mod ▸ Wire on Canvas) puts a lane under its
     /// control, before any bake, showing where the modulation can take it.
     @MainActor
     func testTickingAParameterShowsItsModulationLane() {
@@ -243,9 +249,8 @@ final class CanvasUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         XCTAssertFalse(card.descendants(matching: .any)["modulation.cutoff"].exists)
         select(card, titled: "Filters")
-        let cutoff = app.descendants(matching: .any)["inspector"].firstMatch.checkBoxes["modulate.cutoff"]
-        XCTAssertTrue(cutoff.waitForExistence(timeout: 2))
-        cutoff.click()
+        openAddModulation("cutoff", in: app)
+        app.menuItems["Wire on Canvas"].firstMatch.click()
         let lane = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["modulation.cutoff"]
         XCTAssertTrue(lane.waitForExistence(timeout: 2), "no modulation lane under Cutoff")
         XCTAssertTrue(lane.label.contains("can reach"), "lane says \(lane.label)")
@@ -279,5 +284,46 @@ final class CanvasUITests: XCTestCase {
         XCTAssertLessThan(damping.normalizedSliderPosition, 0.5)
         damping.adjust(toNormalizedSliderPosition: 0.9)
         XCTAssertGreaterThan(damping.normalizedSliderPosition, 0.8, "slider did not change")
+    }
+
+    /// V2 (2c): modulate from the Inspector with no wire. New LFO, Trim, its own Rate, unlink, undo.
+    @MainActor
+    func testModulatingFromTheInspector() {
+        let app = launchWithNewDocument()
+        addNode("Filters", from: "Effects", in: app)
+        let card = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 2))
+        select(card, titled: "Filters")
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        openAddModulation("cutoff", in: app)
+        app.menuItems["New Modulator"].firstMatch.hover()
+        let lfo = app.menuItems["newModulator.lfo"].firstMatch
+        XCTAssertTrue(lfo.waitForExistence(timeout: 2), "no LFO under New Modulator")
+        lfo.click()
+
+        let source = inspector.descendants(matching: .any)["modulator.cutoff"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 2), "Cutoff doesn't name its modulator")
+        XCTAssertEqual(source.label, "LFO 1")
+        XCTAssertTrue(inspector.sliders["trim.cutoff"].exists, "no Trim slider")
+        XCTAssertFalse(app.descendants(matching: .any)["pin.mod.cutoff"].exists, "a modulator-driven pin showed on the card")
+
+        source.click()
+        let name = inspector.textFields["modulatorName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 2), "the modulator view didn't open")
+        XCTAssertEqual(name.value as? String, "LFO 1")
+        let rate = inspector.sliders["Rate"].firstMatch
+        XCTAssertTrue(rate.exists, "the LFO's Rate isn't in the modulator view")
+        let before = rate.normalizedSliderPosition
+        rate.adjust(toNormalizedSliderPosition: before < 0.5 ? 0.9 : 0.1)
+        XCTAssertNotEqual(rate.normalizedSliderPosition, before, accuracy: 0.05, "Rate didn't change")
+        XCTAssertTrue(inspector.descendants(matching: .any)["target.cutoff"].exists, "Targets doesn't list Cutoff")
+        inspector.buttons["inspectorBack"].click()
+
+        XCTAssertTrue(source.waitForExistence(timeout: 2), "Back didn't return to Filters")
+        inspector.buttons["unlink.cutoff"].click()
+        XCTAssertTrue(source.waitForNonExistence(timeout: 2), "unlink left the modulator on Cutoff")
+        XCTAssertFalse(app.descendants(matching: .any)["pin.mod.cutoff"].exists, "unlink left an empty pin")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(source.waitForExistence(timeout: 2), "undo didn't restore the modulator")
     }
 }
