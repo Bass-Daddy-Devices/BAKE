@@ -108,3 +108,18 @@ extension NodeKind {
         }
     }
 }
+
+extension NodeCategory {
+    /// What Add Node offers: everything on the patch; inside a custom node no In & Out or Batch (the
+    /// patch's Audio, Bake, Preview and batch nodes stay outside); in a modulator's Studio only Modulation.
+    public static func offered(inside kind: CustomNodeKind?) -> [NodeCategory] {
+        allCases.filter { category in
+            guard category.isInAddMenu else { return false }
+            switch kind {
+            case nil: return true
+            case .audio: return category != .inOut && category != .batch
+            case .modulation: return category == .modulation
+            }
+        }
+    }
+}

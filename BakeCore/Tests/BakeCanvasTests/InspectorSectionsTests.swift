@@ -84,6 +84,18 @@ struct InspectorSectionsTests {
         #expect(sources["type"] == InspectorSections.ModulationSource.none)
     }
 
+    @Test func aModulatorWithSeveralOutputsNamesTheOneDriving() throws {
+        var project = ProjectFile()
+        let filters = project.addNode(.filters, at: CanvasPoint(x: 0, y: 0))
+        let added = project.addQuickModulator(.lfo)
+        let modulator = try #require(added)
+        try addSecondOutput(to: modulator, in: &project)
+        try project.assign(PinRef(node: modulator, pin: "out2"), to: filters, parameter: "cutoff")
+        let node = try #require(project.node(filters))
+        let cutoff = InspectorSections(node: node, in: project).modulation.first { $0.parameter.id == "cutoff" }
+        #expect(cutoff?.source == .modulator(modulator, name: "LFO 1 › Out 2"))
+    }
+
     @MainActor @Test func changingTheSelectionLeavesTheModulatorView() {
         let model = CanvasModel()
         let node = NodeID()

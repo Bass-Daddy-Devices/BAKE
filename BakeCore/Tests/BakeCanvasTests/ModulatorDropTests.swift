@@ -51,4 +51,34 @@ struct ModulatorDropTests {
         #expect(ModulatorDrop.targets(of: modulator, in: project) == [filters, delay])
         #expect(ModulatorDrop.targets(of: nil, in: project).isEmpty)
     }
+
+    @Test func theOutputTravelsInThePayload() {
+        let id = NodeID()
+        #expect(ModulatorDrop.output(in: ModulatorDrop.payload(for: id, output: "out2")) == PinRef(node: id, pin: "out2"))
+        #expect(ModulatorDrop.output(in: ModulatorDrop.payload(for: id)) == PinRef(node: id, pin: "out1"))
+        #expect(ModulatorDrop.modulator(in: ModulatorDrop.payload(for: id, output: "out2")) == id)
+        #expect(ModulatorDrop.output(in: "hello") == nil)
+        #expect(ModulatorDrop.output(in: "bake-modulator:not-a-uuid#out2") == nil)
+    }
+
+    @MainActor @Test func theArmedOutputFallsBackToTheFirst() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.lfo)
+        let modulator = try #require(added)
+        let model = CanvasModel()
+        #expect(model.armedOutput(of: modulator, in: project) == "out1")
+        model.armedOutputs[modulator] = "out2"
+        #expect(model.armedOutput(of: modulator, in: project) == "out1", "out2 doesn't exist yet")
+        try addSecondOutput(to: modulator, in: &project)
+        #expect(model.armedOutput(of: modulator, in: project) == "out2")
+        #expect(ModulatorDrop.outputs(of: modulator, in: project).map(\.name) == ["Out", "Out 2"])
+    }
+}
+
+/// Gives a modulator's definition a second output port, `out2` ("Out 2"), unwired.
+func addSecondOutput(to modulator: NodeID, in project: inout ProjectFile) throws {
+    let definition = try #require(project.modulator(modulator)?.customDefinition)
+    let index = try #require(project.customNodes.firstIndex { $0.id == definition })
+    let card = try #require(project.customNodes[index].nodes.firstIndex { $0.kind == .customOutput })
+    project.customNodes[index].nodes[card].ports?.append(CustomPort(id: "out2", name: "Out 2"))
 }
