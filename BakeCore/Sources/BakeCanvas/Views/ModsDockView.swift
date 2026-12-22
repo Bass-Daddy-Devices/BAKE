@@ -8,6 +8,8 @@ struct ModsDockView: View {
     let model: CanvasModel
     /// Opens the Inspector when a diamond is clicked while it's hidden.
     let showInspector: () -> Void
+    /// Opens a modulator's rig in the Studio.
+    let openStudio: (NodeID) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -51,6 +53,7 @@ struct ModsDockView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { openStudio(modulator.id) })
         .onHover { inside in
             if inside { model.hoveredModulator = modulator.id }
             else if model.hoveredModulator == modulator.id { model.hoveredModulator = nil }
@@ -71,20 +74,23 @@ struct ModsDockView: View {
                 inspect(modulator.id)
                 model.isRenamingModulator = true
             }
+            Button("Edit Rig") { openStudio(modulator.id) }
             Divider()
             Button("Delete Modulator", role: .destructive) { delete(modulator.id) }
         }
-        .help("\(name): click to inspect, drag onto a control to modulate it")
+        .help("\(name): click to inspect, double-click to edit its rig, drag onto a control to modulate it")
         .accessibilityLabel(name)
         .accessibilityAddTraits(isInspected ? .isSelected : [])
         .accessibilityIdentifier("mod.\(modulator.id.rawValue.uuidString)")
     }
 
     /// A new modulator, unassigned, opened in the Inspector so its controls can be set before dragging it.
+    /// A processor (S&H, Math…) opens in the Studio instead, to wire something into it.
     private func add(_ kind: NodeKind) {
         var added: NodeID?
         $project.edit { added = $0.addQuickModulator(kind) }
-        if let added { inspect(added) }
+        guard let added else { return }
+        if ProjectFile.needsInput(kind) { openStudio(added) } else { inspect(added) }
     }
 
     private func inspect(_ id: NodeID) {

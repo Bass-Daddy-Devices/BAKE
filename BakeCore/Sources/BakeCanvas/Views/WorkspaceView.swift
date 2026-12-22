@@ -139,10 +139,26 @@ public struct WorkspaceView: View {
         editing = definition
     }
 
-    /// The kinds Add Node offers here: inside a custom node, no In & Out or Batch (the patch's Audio,
-    /// Bake, Preview and batch nodes stay outside).
+    /// Opens a modulator's rig in place (the Modulation Studio), as Edit Inside does for a custom node.
+    private func enterStudio(_ modulator: NodeID) {
+        guard editing == nil, let definition = project.modulator(modulator)?.customDefinition,
+              project.customNodes.contains(where: { $0.id == definition }) else { return }
+        model.clearSelection()
+        model.inspectedModulator = nil
+        model.hoveredModulator = nil
+        model.isEditingInside = true
+        editing = definition
+    }
+
+    /// The kinds Add Node offers here: everything on the patch, less inside a custom node, and only
+    /// Modulation in a modulator's Studio.
     private var offeredCategories: [NodeCategory] {
-        NodeCategory.allCases.filter { $0.isInAddMenu && (editing == nil || ($0 != .inOut && $0 != .batch)) }
+        NodeCategory.offered(inside: editingKind)
+    }
+
+    /// The kind of definition being edited inside, if any: a modulator's rig is the Studio.
+    private var editingKind: CustomNodeKind? {
+        editing.flatMap { id in project.customNodes.first { $0.id == id }?.kind }
     }
 
     /// Opens the node search over the middle of the view; the card goes where menu adds go.
@@ -267,21 +283,25 @@ public struct WorkspaceView: View {
         }
         .overlay(alignment: .top) {
             if let editing, let editingName {
+                // The Studio has no .bakenode Save or Export: modulators get their own library in 2e-3.
+                let isStudio = editingKind == .modulation
                 InsideBar(
                     name: Binding(
                         get: { editingName },
                         set: { name in $project.edit { $0.renameCustomNode(editing, to: name) } }
                     ),
                     leave: leaveCustomNode,
-                    saveToLibrary: actions.saveCustomNodeToLibrary.map { save in { save(editing) } },
-                    export: actions.exportCustomNode.map { export in { export(editing) } }
+                    saveToLibrary: isStudio ? nil : actions.saveCustomNodeToLibrary.map { save in { save(editing) } },
+                    export: isStudio ? nil : actions.exportCustomNode.map { export in { export(editing) } },
+                    isStudio: isStudio
                 )
             }
         }
         .overlay(alignment: .bottomTrailing) {
             // Modulators belong to the patch: the Dock hides while editing inside a custom node.
             if editing == nil {
-                ModsDockView(project: $project, model: model, showInspector: { isInspectorShown = true })
+                ModsDockView(project: $project, model: model, showInspector: { isInspectorShown = true },
+                             openStudio: enterStudio)
                     .padding(16)
             }
         }
@@ -319,7 +339,7 @@ public struct WorkspaceView: View {
         .inspector(isPresented: $isInspectorShown) {
             let selected = model.selection.count == 1 ? model.selection.first.flatMap { shown.node($0) } : nil
             InspectorView(
-                node: selected, project: canvas, model: model,
+                node: selected, project: canvas, model: model, editRig: enterStudio,
                 inputSummaries: selected.map { CardInputs.summaries(feeding: $0, in: shown, from: summaries, outputs: outputSummaries) } ?? [:]
             )
             .inspectorColumnWidth(min: 240, ideal: 280, max: 420)
@@ -467,14 +487,23 @@ private struct InsideBar: View {
     let leave: () -> Void
     var saveToLibrary: (() -> Void)?
     var export: (() -> Void)?
+    /// A modulator's rig (the Modulation Studio) rather than a custom node.
+    var isStudio = false
     @State private var draft = ""
 
     var body: some View {
         HStack(spacing: 8) {
-            Button("Patch", systemImage: "chevron.left", action: leave)
-                .keyboardShortcut(.escape, modifiers: [])
-                .help("Back to the patch (Esc)")
-            Text("›").foregroundStyle(.secondary)
+            if isStudio {
+                Button("Done", systemImage: "checkmark", action: leave)
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .help("Back to the patch (Esc)")
+                    .accessibilityIdentifier("studioDone")
+            } else {
+                Button("Patch", systemImage: "chevron.left", action: leave)
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .help("Back to the patch (Esc)")
+                Text("›").foregroundStyle(.secondary)
+            }
             TextField("Name", text: $draft)
                 .textFieldStyle(.plain)
                 .font(.headline)
@@ -483,8 +512,13 @@ private struct InsideBar: View {
                 .onAppear { draft = name }
                 .onChange(of: name) { draft = name }
                 .onDisappear { if draft != name { name = draft } }
-                .help("The custom node's name")
-            Text("Changes apply to every \(name) in the patch.").font(.caption).foregroundStyle(.secondary)
+                .help(isStudio ? "The modulator's name" : "The custom node's name")
+            if isStudio {
+                Text("— Modulator").font(.headline).foregroundStyle(.secondary)
+                Text("Its outputs drive what it's assigned to.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Changes apply to every \(name) in the patch.").font(.caption).foregroundStyle(.secondary)
+            }
             if let saveToLibrary {
                 Button("Save to Library", systemImage: "books.vertical", action: saveToLibrary)
                     .help("Keep this custom node in the library, for every document")

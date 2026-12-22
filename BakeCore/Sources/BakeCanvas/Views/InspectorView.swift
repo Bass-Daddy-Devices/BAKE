@@ -8,6 +8,8 @@ struct InspectorView: View {
     let node: Node?
     @Binding var project: ProjectFile
     let model: CanvasModel
+    /// Opens a modulator's rig in the Studio; nil hides Edit Rig.
+    var editRig: ((NodeID) -> Void)?
     var inputSummaries: [PinID: NodeSummary] = [:]
 
     var body: some View {
@@ -174,6 +176,11 @@ struct InspectorView: View {
                              project: $project, model: model)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("row.\(row.parameter.id)")
+        }
+        if let editRig {
+            Button("Edit Rig", systemImage: "square.on.square.dashed") { editRig(modulator.id) }
+                .help("Open this modulator's nodes in the Studio")
+                .accessibilityIdentifier("editRig")
         }
         Divider()
         Text("Targets").font(.caption).foregroundStyle(.secondary)
