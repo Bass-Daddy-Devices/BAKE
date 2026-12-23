@@ -92,6 +92,8 @@ struct ModsDockView: View {
                 }
             }
             .padding(10)
+            // A container, so its buttons keep their own identifiers.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("modOutputs")
         }
         .contextMenu {
