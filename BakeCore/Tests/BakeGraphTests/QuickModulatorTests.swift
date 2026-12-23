@@ -7,8 +7,22 @@ struct QuickModulatorTests {
 
     /// 2d: only sources that do something alone. Sample & Hold, Math, Logic, Quantizer, Envelope and the
     /// followers join in 2e, with inputs and taps.
-    @Test func quickKindsAreTheRealSources() {
-        #expect(ProjectFile.quickModulatorKinds == [.lfo, .random, .macro, .clock])
+    @Test func quickKindsAreTheSourcesAndProcessors() {
+        #expect(ProjectFile.quickModulatorKinds == [.lfo, .random, .macro, .clock, .sampleAndHold, .math, .logic, .quantizer])
+    }
+
+    @Test func aQuickSampleAndHoldHasOneOutputAndItsName() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.sampleAndHold)
+        let modulator = try #require(added)
+        let node = try #require(project.modulator(modulator))
+        let outputs = NodeCatalog.pins(of: node, in: project).filter { $0.direction == .output }
+        #expect(outputs.map(\.id) == ["out1"])
+        #expect(project.definition(of: node)?.name == "Sample & Hold 1")
+    }
+
+    @Test func onlyTheProcessorsNeedAnInput() {
+        #expect(ProjectFile.quickModulatorKinds.filter(ProjectFile.needsInput) == [.sampleAndHold, .math, .logic, .quantizer])
     }
 
     @Test func aQuickLFOExposesItsControlsAndIsNumbered() throws {

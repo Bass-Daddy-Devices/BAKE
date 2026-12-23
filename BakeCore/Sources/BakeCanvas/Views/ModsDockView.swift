@@ -8,6 +8,10 @@ struct ModsDockView: View {
     let model: CanvasModel
     /// Opens the Inspector when a diamond is clicked while it's hidden.
     let showInspector: () -> Void
+    /// Opens a modulator's rig in the Studio.
+    let openStudio: (NodeID) -> Void
+    /// The diamond whose output labels are showing (it has several outputs and was just clicked).
+    @State private var choosingOutputFor: NodeID?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -40,24 +44,29 @@ struct ModsDockView: View {
     private func diamond(_ modulator: Node) -> some View {
         let name = project.definition(of: modulator)?.name ?? "Modulator"
         let isInspected = model.inspectedModulator == modulator.id
-        return Button { inspect(modulator.id) } label: {
+        let outputs = ModulatorDrop.outputs(of: modulator.id, in: project)
+        let armed = model.armedOutput(of: modulator.id, in: project)
+        // With several outputs the caption names the one a drag carries: "LFO 1 › Out 2".
+        let caption = outputs.count > 1 ? "\(name) › \(outputs.first { $0.id == armed }?.name ?? "")" : name
+        return Button { click(modulator.id) } label: {
             VStack(spacing: 2) {
                 Image(systemName: isInspected ? "diamond.fill" : "diamond")
                     .font(.title3)
                     .foregroundStyle(SignalType.control.color)
-                Text(name).font(.caption2).lineLimit(1)
+                Text(caption).font(.caption2).lineLimit(1)
             }
             .frame(minWidth: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { openStudio(modulator.id) })
         .onHover { inside in
             if inside { model.hoveredModulator = modulator.id }
             else if model.hoveredModulator == modulator.id { model.hoveredModulator = nil }
         }
-        .draggable(ModulatorDrop.payload(for: modulator.id)) {
+        .draggable(ModulatorDrop.payload(for: modulator.id, output: outputs.count > 1 ? armed : nil)) {
             // A drag preview gets no proposed size: fixedSize keeps the name from collapsing to "…".
-            Label(name, systemImage: "diamond.fill")
+            Label(caption, systemImage: "diamond.fill")
                 .font(.caption)
                 .foregroundStyle(SignalType.control.color)
                 .fixedSize()
@@ -65,31 +74,64 @@ struct ModsDockView: View {
                 .padding(.vertical, 4)
                 .background(.regularMaterial, in: Capsule())
         }
+        .popover(isPresented: Binding(
+            get: { choosingOutputFor == modulator.id },
+            set: { if !$0, choosingOutputFor == modulator.id { choosingOutputFor = nil } }
+        ), arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Drag which output?").font(.caption).foregroundStyle(.secondary)
+                ForEach(outputs, id: \.id) { port in
+                    Button {
+                        model.armedOutputs[modulator.id] = port.id
+                        choosingOutputFor = nil
+                    } label: {
+                        Label(port.name, systemImage: port.id == armed ? "diamond.fill" : "diamond")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("modOutput.\(port.id)")
+                }
+            }
+            .padding(10)
+            // A container, so its buttons keep their own identifiers.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("modOutputs")
+        }
         .contextMenu {
             Button("Inspect") { inspect(modulator.id) }
             Button("Rename…") {
                 inspect(modulator.id)
                 model.isRenamingModulator = true
             }
+            Button("Edit Rig") { openStudio(modulator.id) }
             Divider()
             Button("Delete Modulator", role: .destructive) { delete(modulator.id) }
         }
-        .help("\(name): click to inspect, drag onto a control to modulate it")
+        .help("\(name): click to inspect, double-click to edit its rig, drag onto a control to modulate it")
         .accessibilityLabel(name)
+        .accessibilityValue(caption)
         .accessibilityAddTraits(isInspected ? .isSelected : [])
         .accessibilityIdentifier("mod.\(modulator.id.rawValue.uuidString)")
     }
 
     /// A new modulator, unassigned, opened in the Inspector so its controls can be set before dragging it.
+    /// A processor (S&H, Math…) opens in the Studio instead, to wire something into it.
     private func add(_ kind: NodeKind) {
         var added: NodeID?
         $project.edit { added = $0.addQuickModulator(kind) }
-        if let added { inspect(added) }
+        guard let added else { return }
+        if ProjectFile.needsInput(kind) { openStudio(added) } else { inspect(added) }
     }
 
     private func inspect(_ id: NodeID) {
         model.inspectedModulator = id
         showInspector()
+    }
+
+    /// A click inspects; on a modulator with several outputs it also pops up their labels, to choose
+    /// which one a drag carries.
+    private func click(_ id: NodeID) {
+        inspect(id)
+        if ModulatorDrop.outputs(of: id, in: project).count > 1 { choosingOutputFor = id }
     }
 
     /// As the Inspector's Delete Modulator: untick its targets so no empty pins are left. One undo step.
@@ -130,11 +172,10 @@ private struct ModulatorDropTarget: ViewModifier {
                     }
                 }
                 .dropDestination(for: String.self) { texts, _ in
-                    guard let modulator = texts.lazy.compactMap(ModulatorDrop.modulator(in:)).first else { return false }
+                        guard let output = texts.lazy.compactMap(ModulatorDrop.output(in:)).first else { return false }
                     var accepted = false
                     $project.edit { project in
-                        accepted = (try? project.replaceModulation(of: node, parameter: parameter.id,
-                                                                   with: PinRef(node: modulator, pin: "out1"))) != nil
+                        accepted = (try? project.replaceModulation(of: node, parameter: parameter.id, with: output)) != nil
                     }
                     return accepted
                 } isTargeted: { isTargeted = $0 }

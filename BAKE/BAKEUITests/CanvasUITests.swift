@@ -395,4 +395,76 @@ final class CanvasUITests: XCTestCase {
         custom.staticTexts.firstMatch.doubleClick()
         XCTAssertTrue(dock.waitForNonExistence(timeout: 2), "the Dock shows inside a custom node")
     }
+
+    /// Adds a quick modulator from the Dock's + ▸ New Modulator, and returns its diamond.
+    @MainActor
+    private func addModulator(_ kind: String, named name: String, in app: XCUIApplication) -> XCUIElement {
+        let dock = app.descendants(matching: .any)["modsDock"].firstMatch
+        XCTAssertTrue(dock.waitForExistence(timeout: 2), "no Dock")
+        dock.descendants(matching: .any)["addModulator"].firstMatch.click()
+        app.menuItems["New Modulator"].firstMatch.hover()
+        let item = app.menuItems["dockNewModulator.\(kind)"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 2))
+        item.click()
+        let diamond = dock.buttons[name].firstMatch
+        XCTAssertTrue(diamond.waitForExistence(timeout: 2), "no \(name) diamond")
+        return diamond
+    }
+
+    /// 2e-1: double-clicking a diamond opens its rig in the Studio; Done comes back to the patch.
+    @MainActor
+    func testDoubleClickingADiamondOpensTheStudio() {
+        let app = launchWithNewDocument()
+        let diamond = addModulator("lfo", named: "LFO 1", in: app)
+        let dock = app.descendants(matching: .any)["modsDock"].firstMatch
+        diamond.doubleClick()
+        XCTAssertTrue(app.staticTexts["— Modulator"].waitForExistence(timeout: 2), "the Studio didn't open")
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 2), "the Dock shows in the Studio")
+        XCTAssertTrue(app.descendants(matching: .any)["node.lfo"].firstMatch.exists, "the rig's LFO isn't on the canvas")
+        app.buttons["studioDone"].firstMatch.click()
+        XCTAssertTrue(dock.waitForExistence(timeout: 2), "Done didn't come back to the patch")
+        XCTAssertFalse(app.descendants(matching: .any)["node.lfo"].firstMatch.exists)
+    }
+
+    /// 2e-1: wire a second output in the Studio, pick it on the diamond, and drag it onto a control.
+    @MainActor
+    func testASecondOutputCanBeChosenAndDragged() {
+        let app = launchWithNewDocument()
+        addNode("Filters", from: "Effects", in: app)
+        let filters = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout: 2))
+        let diamond = addModulator("lfo", named: "LFO 1", in: app)
+        let editRig = app.descendants(matching: .any)["inspector"].firstMatch.buttons["editRig"]
+        XCTAssertTrue(editRig.waitForExistence(timeout: 2), "no Edit Rig in the modulator view")
+        editRig.click()
+        XCTAssertTrue(app.staticTexts["— Modulator"].waitForExistence(timeout: 2), "the Studio didn't open")
+
+        // Inside: add Math and wire it onto the Outputs card's spare pin, which makes a second output.
+        addNode("Math", from: "Modulation", in: app)
+        let math = app.descendants(matching: .any)["node.math"].firstMatch
+        XCTAssertTrue(math.waitForExistence(timeout: 2))
+        let outputs = app.descendants(matching: .any)["node.customOutput"].firstMatch
+        let spare = outputs.descendants(matching: .any)["pin.out2"].firstMatch
+        XCTAssertTrue(spare.waitForExistence(timeout: 2), "the Outputs card has no spare pin")
+        math.descendants(matching: .any)["pin.out"].firstMatch.press(forDuration: 0.3, thenDragTo: spare)
+        XCTAssertTrue(outputs.descendants(matching: .any)["pin.out3"].firstMatch.waitForExistence(timeout: 2),
+                      "wiring the spare pin didn't add an output")
+        app.buttons["studioDone"].firstMatch.click()
+
+        // Pick the second output on the diamond, then drag it onto Filters' Cutoff row.
+        XCTAssertTrue(diamond.waitForExistence(timeout: 2))
+        diamond.click()
+        let second = app.descendants(matching: .any)["modOutput.out2"].firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 2), "no output labels popped up")
+        second.click()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 2))
+        select(filters, titled: "Filters")
+        let row = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["row.cutoff"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 2))
+        diamond.press(forDuration: 0.5, thenDragTo: row)
+        let link = app.descendants(matching: .any)["inspector"].firstMatch.descendants(matching: .any)["modulator.cutoff"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 3), "the drop didn't assign Cutoff")
+        XCTAssertTrue(link.label.hasPrefix("LFO 1 › "), "the link doesn't name the output: \(link.label)")
+        XCTAssertNotEqual(link.label, "LFO 1 › Out", "the drag carried the first output")
+    }
 }

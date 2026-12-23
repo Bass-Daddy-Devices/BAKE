@@ -45,4 +45,12 @@ struct NodeSearchTests {
         #expect(NodeSearch.matches("echo ch", name: "Dub Echo Chain"))
         #expect(!NodeSearch.matches("verb", name: "Dub Echo Chain"))
     }
+
+    @Test func theStudioOffersOnlyModulation() {
+        #expect(NodeCategory.offered(inside: .modulation) == [.modulation])
+        #expect(!NodeCategory.offered(inside: .audio).contains(.inOut))
+        #expect(!NodeCategory.offered(inside: .audio).contains(.batch))
+        #expect(NodeCategory.offered(inside: .audio).contains(.effects))
+        #expect(NodeCategory.offered(inside: nil) == NodeCategory.allCases.filter(\.isInAddMenu))
+    }
 }

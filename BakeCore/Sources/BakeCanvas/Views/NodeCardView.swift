@@ -141,13 +141,13 @@ struct NodeCardView: View, Equatable {
         }
         // A Dock diamond dropped on the card (V2): ask which control it drives.
         .dropDestination(for: String.self) { texts, location in
-            guard let modulator = texts.lazy.compactMap(ModulatorDrop.modulator(in:)).first,
+            guard let output = texts.lazy.compactMap(ModulatorDrop.output(in:)).first,
                   !ModulatorDrop.choices(on: node, in: project).isEmpty else { return false }
-            pendingDrop = PendingModulatorDrop(modulator: modulator, location: location)
+            pendingDrop = PendingModulatorDrop(output: output, location: location)
             return true
         }
         .popover(item: $pendingDrop, attachmentAnchor: .rect(.rect(CGRect(origin: pendingDrop?.location ?? .zero, size: .zero)))) { drop in
-            ModulatorDropMenu(node: node, modulator: drop.modulator, project: $project) { pendingDrop = nil }
+            ModulatorDropMenu(node: node, output: drop.output, project: $project) { pendingDrop = nil }
         }
     }
 
@@ -186,14 +186,15 @@ struct NodeCardView: View, Equatable {
 
 private struct PendingModulatorDrop: Identifiable {
     let id = UUID()
-    let modulator: NodeID
+    /// The modulator output the dragged diamond carried.
+    let output: PinRef
     let location: CGPoint
 }
 
 /// Which of the card's controls a dropped modulator drives: free ones first, then driven ones with their source.
 private struct ModulatorDropMenu: View {
     let node: Node
-    let modulator: NodeID
+    let output: PinRef
     @Binding var project: ProjectFile
     let dismiss: () -> Void
 
@@ -202,8 +203,7 @@ private struct ModulatorDropMenu: View {
             Text("Modulate").font(.caption).foregroundStyle(.secondary).padding(.bottom, 2)
             ForEach(ModulatorDrop.choices(on: node, in: project), id: \.parameter.id) { choice in
                 Button {
-                    $project.edit { try? $0.replaceModulation(of: node.id, parameter: choice.parameter.id,
-                                                              with: PinRef(node: modulator, pin: "out1")) }
+                    $project.edit { try? $0.replaceModulation(of: node.id, parameter: choice.parameter.id, with: output) }
                     dismiss()
                 } label: {
                     Text(label(for: choice)).frame(maxWidth: .infinity, alignment: .leading)

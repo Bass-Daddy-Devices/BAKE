@@ -29,6 +29,14 @@ public struct InspectorSections: Equatable, Sendable {
     public let modulation: [ModulationRow]
     public let settings: [Row]
 
+    /// "LFO 1", or "LFO 1 › Out 2" when the modulator has more than one output.
+    static func sourceName(of output: PinRef, in project: ProjectFile) -> String {
+        let name = project.modulator(output.node).flatMap { project.definition(of: $0) }?.name ?? "Modulator"
+        let ports = ModulatorDrop.outputs(of: output.node, in: project)
+        guard ports.count > 1, let port = ports.first(where: { $0.id == output.pin }) else { return name }
+        return "\(name) › \(port.name)"
+    }
+
     /// Controls a setting has switched off are left out, as on the card.
     public init(node: Node, in project: ProjectFile) {
         title = project.definition(of: node)?.name ?? node.kind.title
@@ -40,7 +48,7 @@ public struct InspectorSections: Equatable, Sendable {
         modulation = visible.filter(\.isModulatable).map { parameter in
             let pin = PinRef(node: node.id, pin: NodeCatalog.modulationPinID(for: parameter.id))
             let source: ModulationSource = if let driver = project.modulator(driving: node.id, parameter: parameter.id) {
-                .modulator(driver.node, name: project.modulator(driver.node).flatMap { project.definition(of: $0) }?.name ?? "Modulator")
+                .modulator(driver.node, name: Self.sourceName(of: driver, in: project))
             } else if project.edge(into: pin) != nil {
                 .canvasWire
             } else {

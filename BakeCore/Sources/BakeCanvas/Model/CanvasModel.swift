@@ -40,6 +40,16 @@ public final class CanvasModel {
     public var inspectedModulator: NodeID?
     /// The Dock diamond under the pointer (V2): the cards it drives are outlined.
     public var hoveredModulator: NodeID?
+
+    /// The output each modulator's Dock diamond drags, chosen from its output labels (view state, not saved).
+    public var armedOutputs: [NodeID: PinID] = [:]
+
+    /// The armed output while the modulator still has it; otherwise its first output.
+    public func armedOutput(of modulator: NodeID, in project: ProjectFile) -> PinID? {
+        let outputs = ModulatorDrop.outputs(of: modulator, in: project).map(\.id)
+        if let armed = armedOutputs[modulator], outputs.contains(armed) { return armed }
+        return outputs.first
+    }
     /// Set by the Dock's Rename…: the modulator view focuses its name field, then clears it.
     public var isRenamingModulator = false
     public private(set) var selectedEdge: Edge?

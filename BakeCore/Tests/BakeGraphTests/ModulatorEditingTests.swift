@@ -108,4 +108,42 @@ struct ModulatorEditingTests {
         #expect(rig.project.modulationEdges.isEmpty)
         #expect(rig.project.modulators.count == 1)
     }
+
+    /// A Wobble with a second output (`out2`, also from the LFO) driving two Filters' Cutoffs, one per output.
+    private func twoOutputRig() throws -> (project: ProjectFile, definition: UUID, modulator: NodeID, first: NodeID, second: NodeID) {
+        var project = ProjectFile()
+        let definition = ModulatorFixture.lfo(in: &project)
+        let index = try #require(project.customNodes.firstIndex { $0.id == definition })
+        let lfo = try #require(project.customNodes[index].nodes.first { $0.kind == .lfo })
+        let card = try #require(project.customNodes[index].outputCard)
+        let cardIndex = try #require(project.customNodes[index].nodes.firstIndex { $0.id == card.id })
+        project.customNodes[index].nodes[cardIndex].ports?.append(CustomPort(id: "out2", name: "Out 2"))
+        project.customNodes[index].edges.append(Edge(from: PinRef(node: lfo.id, pin: "out"), to: PinRef(node: card.id, pin: "out2")))
+        let added = project.addModulator(definition: definition)
+        let modulator = try #require(added)
+        let first = project.addNode(.filters, at: CanvasPoint(x: 0, y: 0))
+        let second = project.addNode(.filters, at: CanvasPoint(x: 300, y: 0))
+        try project.assign(PinRef(node: modulator, pin: "out1"), to: first, parameter: "cutoff")
+        try project.assign(PinRef(node: modulator, pin: "out2"), to: second, parameter: "cutoff")
+        return (project, definition, modulator, first, second)
+    }
+
+    @Test func removingAnOutputInsideDropsItsAssignmentsAndUnticks() throws {
+        var (project, definition, modulator, first, second) = try twoOutputRig()
+        var inner = try #require(project.inside(definition))
+        let card = try #require(inner.nodes.first { $0.kind == .customOutput })
+        inner.removePort("out2", of: card.id)
+        project.storeInside(inner, into: definition)
+        #expect(project.modulationEdges == [Edge(from: PinRef(node: modulator, pin: "out1"), to: PinRef(node: first, pin: cutoff))])
+        #expect(project.node(first)?.modulated == ["cutoff"])
+        #expect(project.node(second)?.modulated == [], "an empty Cutoff pin was left on the card")
+    }
+
+    @Test func editingInsideKeepsAssignmentsFromOutputsThatRemain() throws {
+        var (project, definition, _, _, _) = try twoOutputRig()
+        let before = project.modulationEdges
+        let inner = try #require(project.inside(definition))
+        project.storeInside(inner, into: definition)
+        #expect(project.modulationEdges == before)
+    }
 }

@@ -102,4 +102,38 @@ struct ModulatorRenderTests {
         let samples = try #require(expected["main"])
         #expect(actual["main"] == samples)
     }
+
+    /// A rig edited the Studio's way (inside + storeInside): LFO → S&H, the S&H wired to the output.
+    @Test func aStudioRigRendersLikeTheWiredChain() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var wired = try base(in: directory)
+        let lfo = wired.patch.graph.add(.lfo, NodeCatalog.defaultParameters(for: .lfo).merging(lfoSettings) { $1 })
+        let hold = wired.patch.graph.add(.sampleAndHold, NodeCatalog.defaultParameters(for: .sampleAndHold))
+        wired.patch.wire(lfo, "out", to: hold, "signal")
+        wired.patch.wire(hold, "out", to: wired.filters, cutoff)
+
+        var studio = try base(in: directory)
+        let added = studio.patch.graph.project.addQuickModulator(.sampleAndHold)
+        let modulator = try #require(added)
+        let definition = try #require(studio.patch.graph.project.modulator(modulator)?.customDefinition)
+        var inner = try #require(studio.patch.graph.project.inside(definition))
+        let innerHold = try #require(inner.nodes.first { $0.kind == .sampleAndHold })
+        let innerLFO = inner.addNode(.lfo, at: CanvasPoint(x: -300, y: 0))
+        for (parameter, value) in lfoSettings { inner.setParameter(parameter, of: innerLFO, to: value) }
+        try inner.connect(from: PinRef(node: innerLFO, pin: "out"), to: PinRef(node: innerHold.id, pin: "signal"))
+        studio.patch.graph.project.storeInside(inner, into: definition)
+        try studio.patch.graph.project.assign(PinRef(node: modulator, pin: "out1"), to: studio.filters, parameter: "cutoff")
+        #expect(studio.patch.graph.project.edges.count == 2, "no modulation wire on the canvas")
+
+        let expected = try await wired.patch.render(in: directory.appendingPathComponent("wired"), chunkFrames: 777)
+        let actual = try await studio.patch.render(in: directory.appendingPathComponent("studio"), chunkFrames: 777)
+        let samples = try #require(expected["main"])
+        #expect(samples.count == 2 && samples[0].count == 24_000)
+        #expect(actual["main"] == samples)
+
+        let dry = try await base(in: directory).patch.render(in: directory.appendingPathComponent("dry"), chunkFrames: 777)
+        #expect(dry["main"] != samples, "the modulation must actually move the sound")
+    }
 }
