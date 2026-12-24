@@ -5,10 +5,58 @@ import Testing
 struct QuickModulatorTests {
     private let origin = CanvasPoint(x: 0, y: 0)
 
-    /// 2d: only sources that do something alone. Sample & Hold, Math, Logic, Quantizer, Envelope and the
-    /// followers join in 2e, with inputs and taps.
-    @Test func quickKindsAreTheSourcesAndProcessors() {
-        #expect(ProjectFile.quickModulatorKinds == [.lfo, .random, .macro, .clock, .sampleAndHold, .math, .logic, .quantizer])
+    /// 2e-2: every modulation kind — sources, then processors, then the followers that need a tap.
+    @Test func quickKindsAreEveryModulationKind() {
+        #expect(ProjectFile.quickModulatorKinds == [
+            .lfo, .random, .macro, .clock, .envelope, .sampleAndHold, .math, .logic, .quantizer,
+            .envelopeFollower, .pitchFollower, .transientDetector, .featureFollower,
+        ])
+        #expect(Set(ProjectFile.quickModulatorKinds) == Set(NodeCategory.modulation.kinds))
+    }
+
+    @Test func onlyTheFollowersNeedATap() {
+        #expect(ProjectFile.quickModulatorKinds.filter(ProjectFile.needsTap) == [.envelopeFollower, .pitchFollower, .transientDetector, .featureFollower])
+    }
+
+    @Test func aQuickPitchFollowerHasATapAndBothOutputs() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.pitchFollower)
+        let modulator = try #require(added)
+        let definition = try #require(project.modulator(modulator).flatMap { project.definition(of: $0) })
+        let inputs = try #require(definition.inputCard)
+        let outputs = try #require(definition.outputCard)
+        let follower = try #require(definition.nodes.first { $0.kind == .pitchFollower })
+        #expect(definition.name == "Pitch Follower 1")
+        #expect(definition.inputPorts.map(\.id) == ["in1"])
+        #expect(definition.inputPorts.map(\.name) == ["Tap"])
+        #expect(definition.edges.contains(Edge(from: PinRef(node: inputs.id, pin: "in1"), to: PinRef(node: follower.id, pin: "in"))))
+        #expect(definition.outputPorts.map(\.id) == ["out1", "out2"])
+        #expect(definition.outputPorts.map(\.name) == ["Out", "Confidence"])
+        #expect(definition.edges.contains(Edge(from: PinRef(node: follower.id, pin: "out"), to: PinRef(node: outputs.id, pin: "out1"))))
+        #expect(definition.edges.contains(Edge(from: PinRef(node: follower.id, pin: "confidence"), to: PinRef(node: outputs.id, pin: "out2"))))
+        // The modulator itself takes the tap and gives both outputs.
+        let node = try #require(project.modulator(modulator))
+        let pins = NodeCatalog.pins(of: node, in: project)
+        #expect(pins.filter { $0.direction == .input && $0.signal == .audio }.map(\.id) == ["in1"])
+        #expect(pins.filter { $0.direction == .output }.map(\.id) == ["out1", "out2"])
+    }
+
+    @Test func aQuickTransientDetectorHasOutAndStrength() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.transientDetector)
+        let modulator = try #require(added)
+        let definition = try #require(project.modulator(modulator).flatMap { project.definition(of: $0) })
+        #expect(definition.outputPorts.map(\.name) == ["Out", "Strength"])
+    }
+
+    @Test func aQuickEnvelopeIsASourceWithOneOutput() throws {
+        var project = ProjectFile()
+        let added = project.addQuickModulator(.envelope)
+        let modulator = try #require(added)
+        let definition = try #require(project.modulator(modulator).flatMap { project.definition(of: $0) })
+        #expect(definition.inputCard == nil)
+        #expect(definition.outputPorts.map(\.id) == ["out1"])
+        #expect(definition.outputPorts.map(\.name) == ["Out"])
     }
 
     @Test func aQuickSampleAndHoldHasOneOutputAndItsName() throws {
@@ -53,7 +101,7 @@ struct QuickModulatorTests {
     @Test func kindsThatDontQualifyAddNothing() {
         var project = ProjectFile()
         #expect(project.addQuickModulator(.filters) == nil)
-        #expect(project.addQuickModulator(.envelopeFollower) == nil)
+        #expect(project.addQuickModulator(.delay) == nil)
         #expect(project.modulators.isEmpty && project.customNodes.isEmpty)
     }
 
