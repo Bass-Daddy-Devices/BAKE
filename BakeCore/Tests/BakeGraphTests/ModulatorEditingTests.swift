@@ -146,4 +146,88 @@ struct ModulatorEditingTests {
         project.storeInside(inner, into: definition)
         #expect(project.modulationEdges == before)
     }
+
+    // MARK: Loops (2e-2)
+
+    /// Audio → Filters → Delay → Bake, and a Follow (tap) modulator.
+    private func tapRig() throws -> (project: ProjectFile, modulator: NodeID, audio: NodeID, filters: NodeID, delay: NodeID) {
+        var graph = TestGraph()
+        let audio = graph.add(.audio)
+        let filters = graph.add(.filters, NodeCatalog.defaultParameters(for: .filters))
+        let delay = graph.add(.delay, NodeCatalog.defaultParameters(for: .delay))
+        let bake = graph.add(.print)
+        graph.connect(audio, to: filters)
+        graph.connect(filters, to: delay)
+        graph.connect(delay, to: bake)
+        var project = graph.project
+        let added = project.addModulator(definition: ModulatorFixture.follower(in: &project))
+        return (project, try #require(added), audio, filters, delay)
+    }
+
+    @Test func tappingDownstreamOfATargetWouldLoop() throws {
+        var rig = try tapRig()
+        let port = PinRef(node: rig.modulator, pin: "in1")
+        try rig.project.assign(PinRef(node: rig.modulator, pin: "out1"), to: rig.filters, parameter: "cutoff")
+        #expect(rig.project.wouldLoop(tapping: PinRef(node: rig.delay, pin: "out"), into: port))
+        #expect(rig.project.wouldLoop(tapping: PinRef(node: rig.filters, pin: "out"), into: port))
+        #expect(!rig.project.wouldLoop(tapping: PinRef(node: rig.audio, pin: "out"), into: port))
+    }
+
+    @Test func assigningUpstreamOfATapWouldLoop() throws {
+        var rig = try tapRig()
+        try rig.project.setTap(PinRef(node: rig.modulator, pin: "in1"), from: PinRef(node: rig.filters, pin: "out"))
+        let output = PinRef(node: rig.modulator, pin: "out1")
+        #expect(rig.project.wouldLoop(assigning: output, to: rig.filters), "the tapped card itself")
+        #expect(rig.project.wouldLoop(assigning: output, to: rig.audio), "upstream of the tap")
+        #expect(!rig.project.wouldLoop(assigning: output, to: rig.delay), "downstream of the tap")
+    }
+
+    @Test func unrelatedChainsDontLoop() throws {
+        var rig = try tapRig()
+        let otherAudio = rig.project.addNode(.audio, at: CanvasPoint(x: 0, y: 400))
+        let otherFilters = rig.project.addNode(.filters, at: CanvasPoint(x: 300, y: 400))
+        try rig.project.connect(from: PinRef(node: otherAudio, pin: "out"), to: PinRef(node: otherFilters, pin: "in"))
+        try rig.project.setTap(PinRef(node: rig.modulator, pin: "in1"), from: PinRef(node: rig.delay, pin: "out"))
+        #expect(!rig.project.wouldLoop(assigning: PinRef(node: rig.modulator, pin: "out1"), to: otherFilters))
+    }
+
+    /// Audio → Feedback → Filters → Bake, with Filters → Feedback.return closing the loop.
+    @Test func aFeedbackReturnDoesntCount() throws {
+        var graph = TestGraph()
+        let audio = graph.add(.audio)
+        let feedback = graph.add(.feedback, NodeCatalog.defaultParameters(for: .feedback))
+        let filters = graph.add(.filters, NodeCatalog.defaultParameters(for: .filters))
+        let bake = graph.add(.print)
+        graph.connect(audio, to: feedback)
+        graph.connect(feedback, to: filters)
+        graph.connect(filters, to: feedback, "return")
+        graph.connect(filters, to: bake)
+        var project = graph.project
+        let added = project.addModulator(definition: ModulatorFixture.follower(in: &project))
+        let modulator = try #require(added)
+        try project.setTap(PinRef(node: modulator, pin: "in1"), from: PinRef(node: feedback, pin: "out"))
+        // Filters reaches Feedback only through the return wire, which the scheduler doesn't order by.
+        #expect(!project.wouldLoop(assigning: PinRef(node: modulator, pin: "out1"), to: filters))
+    }
+
+    @Test func loopingEditsThrowAndChangeNothing() throws {
+        var rig = try tapRig()
+        let port = PinRef(node: rig.modulator, pin: "in1")
+        let output = PinRef(node: rig.modulator, pin: "out1")
+        try rig.project.assign(output, to: rig.filters, parameter: "cutoff")
+        let before = rig.project
+        #expect(throws: ConnectionRejection.cycle) {
+            try rig.project.setTap(port, from: PinRef(node: rig.delay, pin: "out"))
+        }
+        #expect(rig.project == before)
+
+        rig.project.unlink(target: rig.filters, parameter: "cutoff")
+        try rig.project.setTap(port, from: PinRef(node: rig.filters, pin: "out"))
+        let tapped = rig.project
+        #expect(throws: ConnectionRejection.cycle) { try rig.project.assign(output, to: rig.filters, parameter: "q") }
+        #expect(rig.project == tapped)
+        #expect(throws: ConnectionRejection.cycle) { try rig.project.replaceModulation(of: rig.filters, parameter: "cutoff", with: output) }
+        #expect(rig.project == tapped)
+    }
+
 }

@@ -78,7 +78,12 @@ struct ModulatorCompileTests {
         let added = project.addModulator(definition: ModulatorFixture.follower(in: &project))
         let modulator = try #require(added)
         try project.setTap(PinRef(node: modulator, pin: "in1"), from: PinRef(node: filters, pin: "out"))
-        try project.assign(PinRef(node: modulator, pin: "out1"), to: filters, parameter: "cutoff")
+        let output = PinRef(node: modulator, pin: "out1")
+        // Editing refuses the loop (2e-2)…
+        #expect(throws: ConnectionRejection.cycle) { try project.assign(output, to: filters, parameter: "cutoff") }
+        // …but a document saved before that can still hold one, and the compiler still catches it.
+        project.setModulated("cutoff", of: filters, true)
+        project.modulationEdges.append(Edge(from: output, to: PinRef(node: filters, pin: NodeCatalog.modulationPinID(for: "cutoff"))))
         let failure = #expect(throws: CompileFailure.self) { try GraphCompiler.compile(project, assets: oneSecondStereo) }
         #expect(failure?.errors.contains { if case .cycle = $0 { true } else { false } } == true)
     }
