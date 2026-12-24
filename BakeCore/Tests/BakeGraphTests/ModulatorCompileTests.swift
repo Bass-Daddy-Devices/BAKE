@@ -87,4 +87,56 @@ struct ModulatorCompileTests {
         let failure = #expect(throws: CompileFailure.self) { try GraphCompiler.compile(project, assets: oneSecondStereo) }
         #expect(failure?.errors.contains { if case .cycle = $0 { true } else { false } } == true)
     }
+
+    // MARK: Unassigned modulators (2e-2)
+
+    /// Audio → Filters → Bake with an untapped Follow modulator in the Dock.
+    private func followerRig() throws -> (project: ProjectFile, modulator: NodeID, filters: NodeID) {
+        var graph = TestGraph()
+        let audio = graph.add(.audio)
+        let filters = graph.add(.filters, NodeCatalog.defaultParameters(for: .filters))
+        let bake = graph.add(.print)
+        graph.connect(audio, to: filters)
+        graph.connect(filters, to: bake)
+        var project = graph.project
+        let added = project.addModulator(definition: ModulatorFixture.follower(in: &project))
+        return (project, try #require(added), filters)
+    }
+
+    @Test func anUnassignedUntappedFollowerCompiles() throws {
+        let rig = try followerRig()
+        #expect(CustomNodeFlattener.flatten(rig.project).errors.isEmpty)
+        _ = try GraphCompiler.compile(rig.project, assets: oneSecondStereo)
+    }
+
+    @Test func anAssignedUntappedFollowerIsMissingItsInput() throws {
+        var rig = try followerRig()
+        try rig.project.assign(PinRef(node: rig.modulator, pin: "out1"), to: rig.filters, parameter: "cutoff")
+        let failure = #expect(throws: CompileFailure.self) { try GraphCompiler.compile(rig.project, assets: oneSecondStereo) }
+        #expect(failure?.errors.contains { if case .missingInput = $0 { true } else { false } } == true)
+    }
+
+    @Test func anUnassignedModulatorLeavesTheCompiledGraphAlone() throws {
+        var graph = TestGraph()
+        let audio = graph.add(.audio)
+        let bake = graph.add(.print)
+        graph.connect(audio, to: bake)
+        var with = graph.project
+        let added = with.addModulator(definition: ModulatorFixture.lfo(in: &with))
+        #expect(added != nil)
+        let plain = CustomNodeFlattener.flatten(graph.project).project
+        let flat = CustomNodeFlattener.flatten(with).project
+        #expect(flat.nodes == plain.nodes)
+        #expect(flat.edges == plain.edges)
+    }
+
+    @Test func aTappedButUnassignedFollowerIsLeftOutWithItsTap() throws {
+        var rig = try followerRig()
+        let audio = try #require(rig.project.nodes.first { $0.kind == .audio })
+        try rig.project.setTap(PinRef(node: rig.modulator, pin: "in1"), from: PinRef(node: audio.id, pin: "out"))
+        let flat = CustomNodeFlattener.flatten(rig.project)
+        #expect(flat.errors.isEmpty)
+        #expect(!flat.project.nodes.contains { $0.kind == .envelopeFollower })
+        #expect(!flat.project.edges.contains { $0.from.node == audio.id && $0.to.node != rig.filters })
+    }
 }
