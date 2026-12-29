@@ -73,6 +73,28 @@ struct ModulatorDropTests {
         #expect(model.armedOutput(of: modulator, in: project) == "out2")
         #expect(ModulatorDrop.outputs(of: modulator, in: project).map(\.name) == ["Out", "Out 2"])
     }
+
+    /// 2e-2: a modulator tapping Filters can't drive Filters (or anything after it): that card offers nothing.
+    @Test func aDropLeavesOutCardsThatWouldLoop() throws {
+        var project = ProjectFile()
+        let audio = project.addNode(.audio, at: CanvasPoint(x: 0, y: 0))
+        let filters = project.addNode(.filters, at: CanvasPoint(x: 300, y: 0))
+        let delay = project.addNode(.delay, at: CanvasPoint(x: 600, y: 0))
+        try project.connect(from: PinRef(node: audio, pin: "out"), to: PinRef(node: filters, pin: "in"))
+        try project.connect(from: PinRef(node: filters, pin: "out"), to: PinRef(node: delay, pin: "in"))
+        let added = project.addQuickModulator(.envelopeFollower)
+        let modulator = try #require(added)
+        try project.setTap(PinRef(node: modulator, pin: "in1"), from: PinRef(node: filters, pin: "out"))
+        let output = PinRef(node: modulator, pin: "out1")
+
+        let filtersNode = try #require(project.node(filters))
+        let delayNode = try #require(project.node(delay))
+        let audioNode = try #require(project.node(audio))
+        #expect(ModulatorDrop.choices(on: filtersNode, in: project, for: output).isEmpty, "the tapped card itself")
+        #expect(ModulatorDrop.choices(on: audioNode, in: project, for: output).isEmpty, "upstream of the tap")
+        #expect(!ModulatorDrop.choices(on: delayNode, in: project, for: output).isEmpty, "downstream of the tap is fine")
+        #expect(!ModulatorDrop.choices(on: filtersNode, in: project).isEmpty, "without an output nothing is left out")
+    }
 }
 
 /// Gives a modulator's definition a second output port, `out2` ("Out 2"), unwired.
