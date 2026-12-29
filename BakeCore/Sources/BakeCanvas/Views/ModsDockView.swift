@@ -20,9 +20,13 @@ struct ModsDockView: View {
             }
             Menu("Add Modulator", systemImage: "plus") {
                 Menu("New Modulator") {
-                    ForEach(ProjectFile.quickModulatorKinds, id: \.self) { kind in
-                        Button(kind.title) { add(kind) }
-                            .accessibilityIdentifier("dockNewModulator.\(kind.rawValue)")
+                    // Sources and processors, then the followers, which listen to a tap.
+                    ForEach(ProjectFile.quickModulatorKinds.filter { !ProjectFile.needsTap($0) }, id: \.self) { kind in
+                        newModulatorButton(kind)
+                    }
+                    Divider()
+                    ForEach(ProjectFile.quickModulatorKinds.filter(ProjectFile.needsTap), id: \.self) { kind in
+                        newModulatorButton(kind)
                     }
                 }
             }
@@ -63,6 +67,15 @@ struct ModsDockView: View {
         .onHover { inside in
             if inside { model.hoveredModulator = modulator.id }
             else if model.hoveredModulator == modulator.id { model.hoveredModulator = nil }
+        }
+        .onDragSessionUpdated { session in
+            // Lets drop targets refuse a loop before the drop, not only on it.
+            switch session.phase {
+            case .initial, .active:
+                if let armed { model.draggedOutput = PinRef(node: modulator.id, pin: armed) }
+            default:
+                model.draggedOutput = nil
+            }
         }
         .draggable(ModulatorDrop.payload(for: modulator.id, output: outputs.count > 1 ? armed : nil)) {
             // A drag preview gets no proposed size: fixedSize keeps the name from collapsing to "…".
@@ -113,11 +126,27 @@ struct ModsDockView: View {
         .accessibilityIdentifier("mod.\(modulator.id.rawValue.uuidString)")
     }
 
+    private func newModulatorButton(_ kind: NodeKind) -> some View {
+        Button(kind.title) { add(kind) }
+            .accessibilityIdentifier("dockNewModulator.\(kind.rawValue)")
+    }
+
     /// A new modulator, unassigned, opened in the Inspector so its controls can be set before dragging it.
-    /// A processor (S&H, Math…) opens in the Studio instead, to wire something into it.
+    /// A processor (S&H, Math…) opens in the Studio instead, to wire something into it. A follower taps the
+    /// selected card's first audio output, in the same edit, when exactly one card is selected.
     private func add(_ kind: NodeKind) {
         var added: NodeID?
-        $project.edit { added = $0.addQuickModulator(kind) }
+        let selection = model.selection
+        $project.edit { project in
+            added = project.addQuickModulator(kind)
+            guard let added, ProjectFile.needsTap(kind), selection.count == 1,
+                  let card = selection.first.flatMap(project.node),
+                  let pin = NodeCatalog.pins(of: card, in: project).first(where: { $0.direction == .output && $0.signal == .audio })
+            else { return }
+            let source = PinRef(node: card.id, pin: pin.id)
+            let port = PinRef(node: added, pin: "in1")
+            if !project.wouldLoop(tapping: source, into: port) { try? project.setTap(port, from: source) }
+        }
         guard let added else { return }
         if ProjectFile.needsInput(kind) { openStudio(added) } else { inspect(added) }
     }
@@ -150,8 +179,8 @@ struct ModsDockView: View {
 extension View {
     /// Dropping a Dock diamond here drives this control (replacing what drove it). Controls that can't be
     /// modulated, and any other dropped text, are left to the views around them.
-    func modulatorDrop(onto parameter: ParameterDefinition, of node: NodeID, project: Binding<ProjectFile>) -> some View {
-        modifier(ModulatorDropTarget(parameter: parameter, node: node, project: project))
+    func modulatorDrop(onto parameter: ParameterDefinition, of node: NodeID, project: Binding<ProjectFile>, model: CanvasModel) -> some View {
+        modifier(ModulatorDropTarget(parameter: parameter, node: node, project: project, model: model))
     }
 }
 
@@ -159,20 +188,24 @@ private struct ModulatorDropTarget: ViewModifier {
     let parameter: ParameterDefinition
     let node: NodeID
     @Binding var project: ProjectFile
+    let model: CanvasModel
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
         if parameter.isModulatable {
+            // A drag this control can't take without closing a loop gets no outline (2e-2).
+            let refused = model.draggedOutput.map { project.wouldLoop(assigning: $0, to: node) } ?? false
             content
                 .overlay {
-                    if isTargeted {
+                    if isTargeted && !refused {
                         RoundedRectangle(cornerRadius: 6)
                             .strokeBorder(SignalType.control.color, lineWidth: 2)
                             .allowsHitTesting(false)
                     }
                 }
                 .dropDestination(for: String.self) { texts, _ in
-                        guard let output = texts.lazy.compactMap(ModulatorDrop.output(in:)).first else { return false }
+                    guard let output = texts.lazy.compactMap(ModulatorDrop.output(in:)).first,
+                          !project.wouldLoop(assigning: output, to: node) else { return false }
                     var accepted = false
                     $project.edit { project in
                         accepted = (try? project.replaceModulation(of: node, parameter: parameter.id, with: output)) != nil

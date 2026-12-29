@@ -41,6 +41,10 @@ public final class CanvasModel {
     /// The Dock diamond under the pointer (V2): the cards it drives are outlined.
     public var hoveredModulator: NodeID?
 
+    /// The modulator output a Dock diamond is dragging right now (view state, 2e-2): drop targets it would loop
+    /// through take no outline. Nil when no drag is in flight, or when the system doesn't report one.
+    public var draggedOutput: PinRef?
+
     /// The output each modulator's Dock diamond drags, chosen from its output labels (view state, not saved).
     public var armedOutputs: [NodeID: PinID] = [:]
 
