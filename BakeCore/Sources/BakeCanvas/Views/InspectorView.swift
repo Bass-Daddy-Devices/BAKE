@@ -111,9 +111,13 @@ struct InspectorView: View {
                     let outputs = NodeCatalog.pins(of: modulator, in: project).filter { $0.direction == .output }
                     ForEach(outputs, id: \.id) { output in
                         let label = outputs.count == 1 ? name : "\(name) › \(NodeCatalog.label(of: output.id, on: modulator, in: project))"
-                        Button(label) {
-                            $project.edit { try? $0.assign(PinRef(node: modulator.id, pin: output.id), to: node.id, parameter: parameter) }
+                        let source = PinRef(node: modulator.id, pin: output.id)
+                        // Shown but not offered when it would close a loop (2e-2), as in the Tap menu.
+                        let loops = project.wouldLoop(assigning: source, to: node.id)
+                        Button(loops ? "\(label) (would loop)" : label) {
+                            $project.edit { try? $0.assign(source, to: node.id, parameter: parameter) }
                         }
+                        .disabled(loops)
                     }
                 }
                 Menu("New Modulator") {
@@ -122,6 +126,10 @@ struct InspectorView: View {
                             // Creating and assigning is one edit, so one undo step.
                             $project.edit { project in
                                 guard let modulator = project.addQuickModulator(kind) else { return }
+                                // A follower listens to whatever feeds this card: upstream, so it never loops.
+                                if ProjectFile.needsTap(kind), let source = ModulatorTaps.defaultTap(for: node.id, in: project) {
+                                    try? project.setTap(PinRef(node: modulator, pin: "in1"), from: source)
+                                }
                                 try? project.assign(PinRef(node: modulator, pin: "out1"), to: node.id, parameter: parameter)
                             }
                         }
@@ -181,6 +189,14 @@ struct InspectorView: View {
             Button("Edit Rig", systemImage: "square.on.square.dashed") { editRig(modulator.id) }
                 .help("Open this modulator's nodes in the Studio")
                 .accessibilityIdentifier("editRig")
+        }
+        let ports = ModulatorTaps.inputs(of: modulator.id, in: shown)
+        if !ports.isEmpty {
+            Divider()
+            Text("Taps").font(.caption).foregroundStyle(.secondary)
+            ForEach(ports, id: \.id) { port in
+                TapRow(port: PinRef(node: modulator.id, pin: port.id), name: port.name, project: $project)
+            }
         }
         Divider()
         Text("Targets").font(.caption).foregroundStyle(.secondary)
@@ -263,6 +279,49 @@ private struct InspectorRow: View {
         .accessibilityIdentifier("row.\(row.parameter.id)")
         // A Dock diamond dropped on the row drives this control (V2).
         .modulatorDrop(onto: row.parameter, of: node.id, project: $project)
+    }
+}
+
+/// One modulator input and the canvas audio it taps (Tap Audio From, 2e-2). Sources that would close a loop
+/// are shown greyed out; picking one is one undo step.
+private struct TapRow: View {
+    let port: PinRef
+    let name: String
+    @Binding var project: ProjectFile
+
+    var body: some View {
+        let choices = ModulatorTaps.choices(for: port, in: project)
+        let current = ModulatorTaps.source(of: port, in: project)
+        let label = choices.first { $0.source == current }?.name
+        HStack(spacing: 6) {
+            Text(name).font(.caption)
+            Spacer()
+            Menu {
+                Button("None") { tap(nil) }
+                Divider()
+                ForEach(choices, id: \.source) { choice in
+                    Button(choice.wouldLoop ? "\(choice.name) (would loop)" : choice.name) { tap(choice.source) }
+                        .disabled(choice.wouldLoop)
+                }
+            } label: {
+                if let label {
+                    Text(label)
+                } else {
+                    Text("Choose a source").foregroundStyle(.orange)
+                }
+            }
+            .fixedSize()
+            .help("The canvas audio \(name) listens to")
+            .accessibilityLabel("Tap Audio From")
+            .accessibilityValue(label ?? "Choose a source")
+            .accessibilityIdentifier("tap.\(port.pin)")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tapRow.\(port.pin)")
+    }
+
+    private func tap(_ source: PinRef?) {
+        $project.edit { try? $0.setTap(port, from: source) }
     }
 }
 
