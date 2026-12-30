@@ -7,47 +7,6 @@ import Testing
 @testable import BakeRender
 
 struct FractalFilterTests {
-    @Test func cpuMaskUsesTheApprovedPositionAndFloatSineAndMatchesMetal() async throws {
-        let gpu = try GPUContext()
-        let bins = 1_025
-        let sampleRate = 48_000.0
-        let fftSize = 2_048
-        let positions = (0..<bins).map { FractalFilterKernel.position(bin: $0, sampleRate: sampleRate, fftSize: fftSize) }
-        let kernel = try FractalFilterKernel(gpu: gpu, maxFrames: 1, maxBins: bins, sampleRate: sampleRate, fftSize: fftSize)
-        for pattern in FractalMaskPattern.allCases {
-            for iterations in [1, 8, 16] {
-                for warp in [0.1, 1.0, 10.0] {
-                    var settings = bake.dsp.FractalMaskSettings()
-                    settings.iterations = UInt32(iterations)
-                    settings.warp = Float(warp)
-                    settings.center = 0.37
-                    settings.q = 2.3
-                    switch pattern {
-                    case .cantor: settings.pattern = .cantor
-                    case .mandelbrot: settings.pattern = .mandelbrot
-                    case .julia: settings.pattern = .julia
-                    case .koch: settings.pattern = .koch
-                    }
-                    var cpu = [Float](repeating: 0, count: bins)
-                    positions.withUnsafeBufferPointer { x in
-                        cpu.withUnsafeMutableBufferPointer { output in
-                            bake.dsp.fractalMaskRaw(settings, x.baseAddress, bins, output.baseAddress)
-                        }
-                    }
-                    let gpuBuffer = try await kernel.run(
-                        frames: [FractalMaskFrame(iterations: iterations, warp: warp, center: 0.37, q: 2.3, pattern: pattern)],
-                        binRange: 0..<bins, totalBins: bins, sampleRate: sampleRate, fftSize: fftSize
-                    )
-                    let metal = UnsafeBufferPointer(start: gpuBuffer.contents().assumingMemoryBound(to: Float.self), count: bins)
-                    for bin in 0..<bins {
-                        let relativeError = cpu[bin] == 0 ? abs(metal[bin]) : abs(cpu[bin] - metal[bin]) / abs(cpu[bin])
-                        #expect(relativeError <= 1e-5, "\\(pattern) depth \\(iterations) warp \\(warp), bin \\(bin)")
-                    }
-                }
-            }
-        }
-    }
-
     /// The mask's own sin and pow: within a float rounding of the library, exact where they must be.
     @Test func theMaskMathMatchesTheLibrary() {
         #expect(bake.dsp.fractalSinPi(0) == 0)

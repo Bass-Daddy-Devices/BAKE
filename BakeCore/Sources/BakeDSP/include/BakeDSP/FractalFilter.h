@@ -22,8 +22,8 @@ struct FractalMaskSettings {
     FractalMaskPattern pattern = FractalMaskPattern::cantor;
 };
 
-/// CPU reference for the Metal recursive mask. `positions` are log-frequency bin positions
-/// computed by FractalFilterKernel.position(); output contains `binCount` raw, unnormalised gains.
+/// The recursive spectral mask. `positions` are log-frequency bin positions
+/// computed by FractalFilterProcessor.position(); output contains `binCount` raw, unnormalised gains.
 void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
                     std::size_t binCount, float* output) noexcept;
 
@@ -44,7 +44,7 @@ void fractalMaskApply(float* spectrum, const float* mask, std::size_t binCount,
 /// Maximum number of STFT rows needed for any chunk of at most `maxChunkFrames`.
 std::size_t fractalFilterMaxRows(const StftLayout& layout, std::size_t maxChunkFrames) noexcept;
 
-/// Filter one channel's chunk using the raw mask rows returned by Metal. All scratch is caller-owned
+/// Filter one channel's chunk using the raw mask rows from fractalMaskRaw. All scratch is caller-owned
 /// and sized for `frameCount` rows. `phases` contains one mode per row; seed is fixed for the node.
 void fractalFilterProcessChannel(const StftLayout& layout, const double* window,
                                  const float* input, std::size_t signalFrames,
