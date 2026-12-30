@@ -22,10 +22,20 @@ struct FractalMaskSettings {
     FractalMaskPattern pattern = FractalMaskPattern::cantor;
 };
 
-/// CPU reference for the Metal recursive mask. `positions` are log-frequency bin positions
-/// computed by FractalFilterKernel.position(); output contains `binCount` raw, unnormalised gains.
+/// The recursive spectral mask. `positions` are log-frequency bin positions
+/// computed by fractalBinPosition(); output contains `binCount` raw, unnormalised gains.
 void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
                     std::size_t binCount, float* output) noexcept;
+
+/// sin(pi t) for t in [0, 1), and base^exponent for base in [0, 1] and exponent > 0, built only from correctly
+/// rounded IEEE operations so the mask has the same bits on every Mac (libm and Metal may differ in the last bit).
+float fractalSinPi(float t) noexcept;
+float fractalPow(float base, float exponent) noexcept;
+/// sin(2 pi u) and cos(2 pi u) for u in [0, 1): the randomized phase, in turns.
+float fractalSinTwoPi(float u) noexcept;
+float fractalCosTwoPi(float u) noexcept;
+/// Log-frequency position 0...1 of a bin, 20 Hz to Nyquist: computed in double, rounded once to float.
+float fractalBinPosition(std::size_t bin, double sampleRate, std::size_t fftSize) noexcept;
 
 /// Normalises one frame's raw mask with equal-octave 1/k weighting and clamps it to the spec's bounds.
 void fractalMaskNormalise(float* rawMask, std::size_t binCount) noexcept;
@@ -39,7 +49,7 @@ void fractalMaskApply(float* spectrum, const float* mask, std::size_t binCount,
 /// Maximum number of STFT rows needed for any chunk of at most `maxChunkFrames`.
 std::size_t fractalFilterMaxRows(const StftLayout& layout, std::size_t maxChunkFrames) noexcept;
 
-/// Filter one channel's chunk using the raw mask rows returned by Metal. All scratch is caller-owned
+/// Filter one channel's chunk using the raw mask rows from fractalMaskRaw. All scratch is caller-owned
 /// and sized for `frameCount` rows. `phases` contains one mode per row; seed is fixed for the node.
 void fractalFilterProcessChannel(const StftLayout& layout, const double* window,
                                  const float* input, std::size_t signalFrames,

@@ -7,45 +7,83 @@ import Testing
 @testable import BakeRender
 
 struct FractalFilterTests {
-    @Test func cpuMaskUsesTheApprovedPositionAndFloatSineAndMatchesMetal() async throws {
-        let gpu = try GPUContext()
+    /// The mask's own sin and pow: within a float rounding of the library, exact where they must be.
+    @Test func theMaskMathMatchesTheLibrary() {
+        #expect(bake.dsp.fractalSinPi(0) == 0)
+        #expect(bake.dsp.fractalSinPi(0.5) == 1)
+        #expect(bake.dsp.fractalSinPi(0.25) == Float(sin(Double.pi / 4)))
+        for step in 1..<8_192 {
+            let t = Float(step) / 8_192
+            let reference = Float(sin(Double.pi * Double(t)))
+            #expect(abs(bake.dsp.fractalSinPi(t) - reference) <= reference.ulp, "sin(pi \(t))")
+        }
+        for exponent: Float in [0.2, 1, 2.3, 4.6, 20, 100] {
+            #expect(bake.dsp.fractalPow(0, exponent) == 0)
+            #expect(bake.dsp.fractalPow(1, exponent) == 1)
+            for step in 1..<4_096 {
+                let base = Float(step) / 4_096
+                let reference = Float(pow(Double(base), Double(exponent)))
+                let actual = bake.dsp.fractalPow(base, exponent)
+                if reference < Float.leastNormalMagnitude {
+                    #expect(actual <= Float.leastNormalMagnitude, "\(base)^\(exponent)")
+                } else {
+                    #expect(abs(actual - reference) <= reference.ulp, "\(base)^\(exponent)")
+                }
+            }
+        }
+        #expect(bake.dsp.fractalPow(0.37, 1) == 0.37)
+        // The randomized phase, in turns.
+        #expect(bake.dsp.fractalCosTwoPi(0) == 1 && bake.dsp.fractalSinTwoPi(0) == 0)
+        #expect(bake.dsp.fractalCosTwoPi(0.5) == -1 && bake.dsp.fractalSinTwoPi(0.25) == 1 && bake.dsp.fractalSinTwoPi(0.75) == -1)
+        for step in 0..<16_384 {
+            let u = Float(step) / 16_384
+            let angle = 2 * Double.pi * Double(u)
+            #expect(abs(bake.dsp.fractalSinTwoPi(u) - Float(sin(angle))) <= 2 * Float(1).ulp, "sin(2 pi \(u))")
+            #expect(abs(bake.dsp.fractalCosTwoPi(u) - Float(cos(angle))) <= 2 * Float(1).ulp, "cos(2 pi \(u))")
+        }
+    }
+
+    /// Bin positions use BAKE's own log2: the same as the library's to within a float rounding, 0 at DC, 1 at Nyquist.
+    @Test func binPositionsMatchTheLibrary() {
+        for (sampleRate, fftSize) in [(44_100.0, 1_024), (48_000.0, 4_096), (96_000.0, 8_192)] {
+            let bins = fftSize / 2 + 1
+            #expect(bake.dsp.fractalBinPosition(0, sampleRate, fftSize) == 0)
+            #expect(bake.dsp.fractalBinPosition(bins - 1, sampleRate, fftSize) == 1)
+            for bin in 1..<bins {
+                let frequency = Double(bin) * sampleRate / Double(fftSize)
+                let reference = Float(min(max(log2(frequency / 20) / log2(sampleRate * 0.5 / 20), 0), 1))
+                let actual = bake.dsp.fractalBinPosition(bin, sampleRate, fftSize)
+                #expect(abs(actual - reference) <= max(reference.ulp, Float.leastNonzeroMagnitude), "bin \(bin) at \(sampleRate)")
+            }
+        }
+    }
+
+    /// The raw mask's bits are frozen: libm and Metal sin/pow gave different bits on a new Mac (M5 Ultra,
+    /// macOS 27.2) and moved Fractal Filter's sound. Positions are exact binary fractions so only the mask counts.
+    @Test func theRawMaskHasTheSameBitsOnEveryMac() {
         let bins = 1_025
-        let sampleRate = 48_000.0
-        let fftSize = 2_048
-        let positions = (0..<bins).map { FractalFilterKernel.position(bin: $0, sampleRate: sampleRate, fftSize: fftSize) }
-        let kernel = try FractalFilterKernel(gpu: gpu, maxFrames: 1, maxBins: bins, sampleRate: sampleRate, fftSize: fftSize)
-        for pattern in FractalMaskPattern.allCases {
-            for iterations in [1, 8, 16] {
-                for warp in [0.1, 1.0, 10.0] {
+        let positions = (0..<bins).map { Float($0) / Float(bins - 1) }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for pattern: bake.dsp.FractalMaskPattern in [.cantor, .mandelbrot, .julia, .koch] {
+            for iterations: UInt32 in [1, 4, 16] {
+                for (warp, q): (Float, Float) in [(0.1, 0.1), (1, 1), (3.7, 2.3), (10, 50)] {
                     var settings = bake.dsp.FractalMaskSettings()
-                    settings.iterations = UInt32(iterations)
-                    settings.warp = Float(warp)
+                    settings.iterations = iterations
+                    settings.warp = warp
                     settings.center = 0.37
-                    settings.q = 2.3
-                    switch pattern {
-                    case .cantor: settings.pattern = .cantor
-                    case .mandelbrot: settings.pattern = .mandelbrot
-                    case .julia: settings.pattern = .julia
-                    case .koch: settings.pattern = .koch
-                    }
-                    var cpu = [Float](repeating: 0, count: bins)
+                    settings.q = q
+                    settings.pattern = pattern
+                    var mask = [Float](repeating: 0, count: bins)
                     positions.withUnsafeBufferPointer { x in
-                        cpu.withUnsafeMutableBufferPointer { output in
-                            bake.dsp.fractalMaskRaw(settings, x.baseAddress, bins, output.baseAddress)
-                        }
+                        mask.withUnsafeMutableBufferPointer { bake.dsp.fractalMaskRaw(settings, x.baseAddress, bins, $0.baseAddress) }
                     }
-                    let gpuBuffer = try await kernel.run(
-                        frames: [FractalMaskFrame(iterations: iterations, warp: warp, center: 0.37, q: 2.3, pattern: pattern)],
-                        binRange: 0..<bins, totalBins: bins, sampleRate: sampleRate, fftSize: fftSize
-                    )
-                    let metal = UnsafeBufferPointer(start: gpuBuffer.contents().assumingMemoryBound(to: Float.self), count: bins)
-                    for bin in 0..<bins {
-                        let relativeError = cpu[bin] == 0 ? abs(metal[bin]) : abs(cpu[bin] - metal[bin]) / abs(cpu[bin])
-                        #expect(relativeError <= 1e-5, "\\(pattern) depth \\(iterations) warp \\(warp), bin \\(bin)")
+                    for value in mask {
+                        hash = (hash ^ UInt64(value.bitPattern)) &* 0x0000_0100_0000_01b3
                     }
                 }
             }
         }
+        #expect(hash == 8_634_265_138_518_830_135, "raw mask fingerprint: \(hash)")
     }
 
     @Test func cantorDepthOneHasTheSpecifiedNotchBands() {

@@ -20,7 +20,7 @@ public final class GPUContext: @unchecked Sendable {
     private let pipelines: [String: any MTLComputePipelineState]
 
     /// Every kernel in the package's shaders, compiled once here.
-    static let kernelNames = ["scaleInPlace", "resonatorBands", "resonatorMix", "resonatorBandsBlocked", "resonatorMixGained", "residualExplosion", "residualExplosionUp", "residualExplosionDown", "fractalMask", "resynthesisSines", "otftEnvelope", "otftSmooth"]
+    static let kernelNames = ["scaleInPlace", "resonatorBands", "resonatorMix", "resonatorBandsBlocked", "resonatorMixGained", "residualExplosion", "residualExplosionUp", "residualExplosionDown", "resynthesisSines", "otftEnvelope", "otftSmooth"]
 
     public init() throws(GPUError) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
