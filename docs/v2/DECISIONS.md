@@ -9,6 +9,15 @@ tags:
 
 One entry per decision. Each entry is the source of truth that [PRD](./PRD.md) and the [wiki](./wiki/OVERVIEW.md) cite. To reverse a decision, add a new entry that supersedes the old one — don't edit history.
 
+## D-084 — Fractal Filter's mask moves to the CPU; its saved sound changes once (2026-12-29)
+
+Decided with the owner. **Supersedes the "Fractal Filter on Metal" bullet of [D-025](#d-025--wave-2-opened-to-contributors-with-scoped-infrastructure-2026-10-24).** Branch `claude/fix-fractal-goldens`; report `reports/2026-12-29-claude-fix-fractal-goldens.md`.
+
+- **Why.** The mask used Metal's `precise::sin` and `precise::pow`, which aren't bit-identical across GPU generations. On an M5 Ultra (macOS 27.2), about two thirds of mask bins differed from the old Mac's in the last bits, so a saved patch sounded slightly different from Mac to Mac, and the nine Fractal Filter goldens failed. That breaks bit-identical determinism ([AGENTS.md](../../AGENTS.md) §1). Neither the GPU nor the CPU reference could reproduce the old bits on the new Mac.
+- **Now.** The mask is computed on the CPU by `fractalMaskRaw`, with BAKE's own `fractalSinPi` and `fractalPow`, which use only correctly rounded IEEE operations in double, with FMA contraction off. A test freezes the raw mask's bits. The Metal kernel is removed.
+- **Saved sound changes once.** Every Fractal Filter patch moves by about 1e-5 relative in its mask. The goldens were re-taken once (2026-12-29). Accepted because the old bits were never reproducible across Macs anyway. No migration and no frozen legacy path: there's no machine-independent way to recreate the old sound.
+- **Rule for later GPU nodes.** Sound-affecting math on the GPU must not depend on transcendental functions whose bits vary by GPU, or must be proven bit-identical across GPU families. Otherwise compute that part on the CPU.
+
 ## D-083 — Modulators are custom nodes off the canvas; schema stays 12 (2026-12-19)
 
 Decided with the owner; design in [specs](./specs/2026-12-19-modulators-design.md), plan in [plans](./plans/2026-12-19-modulators-plan.md).
