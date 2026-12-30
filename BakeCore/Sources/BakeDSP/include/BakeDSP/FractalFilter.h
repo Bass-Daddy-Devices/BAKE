@@ -23,7 +23,7 @@ struct FractalMaskSettings {
 };
 
 /// The recursive spectral mask. `positions` are log-frequency bin positions
-/// computed by FractalFilterProcessor.position(); output contains `binCount` raw, unnormalised gains.
+/// computed by fractalBinPosition(); output contains `binCount` raw, unnormalised gains.
 void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
                     std::size_t binCount, float* output) noexcept;
 
@@ -31,6 +31,11 @@ void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
 /// rounded IEEE operations so the mask has the same bits on every Mac (libm and Metal may differ in the last bit).
 float fractalSinPi(float t) noexcept;
 float fractalPow(float base, float exponent) noexcept;
+/// sin(2 pi u) and cos(2 pi u) for u in [0, 1): the randomized phase, in turns.
+float fractalSinTwoPi(float u) noexcept;
+float fractalCosTwoPi(float u) noexcept;
+/// Log-frequency position 0...1 of a bin, 20 Hz to Nyquist: computed in double, rounded once to float.
+float fractalBinPosition(std::size_t bin, double sampleRate, std::size_t fftSize) noexcept;
 
 /// Normalises one frame's raw mask with equal-octave 1/k weighting and clamps it to the spec's bounds.
 void fractalMaskNormalise(float* rawMask, std::size_t binCount) noexcept;

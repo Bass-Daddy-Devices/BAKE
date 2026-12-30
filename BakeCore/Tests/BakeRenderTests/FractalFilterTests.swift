@@ -32,6 +32,30 @@ struct FractalFilterTests {
             }
         }
         #expect(bake.dsp.fractalPow(0.37, 1) == 0.37)
+        // The randomized phase, in turns.
+        #expect(bake.dsp.fractalCosTwoPi(0) == 1 && bake.dsp.fractalSinTwoPi(0) == 0)
+        #expect(bake.dsp.fractalCosTwoPi(0.5) == -1 && bake.dsp.fractalSinTwoPi(0.25) == 1 && bake.dsp.fractalSinTwoPi(0.75) == -1)
+        for step in 0..<16_384 {
+            let u = Float(step) / 16_384
+            let angle = 2 * Double.pi * Double(u)
+            #expect(abs(bake.dsp.fractalSinTwoPi(u) - Float(sin(angle))) <= 2 * Float(1).ulp, "sin(2 pi \(u))")
+            #expect(abs(bake.dsp.fractalCosTwoPi(u) - Float(cos(angle))) <= 2 * Float(1).ulp, "cos(2 pi \(u))")
+        }
+    }
+
+    /// Bin positions use BAKE's own log2: the same as the library's to within a float rounding, 0 at DC, 1 at Nyquist.
+    @Test func binPositionsMatchTheLibrary() {
+        for (sampleRate, fftSize) in [(44_100.0, 1_024), (48_000.0, 4_096), (96_000.0, 8_192)] {
+            let bins = fftSize / 2 + 1
+            #expect(bake.dsp.fractalBinPosition(0, sampleRate, fftSize) == 0)
+            #expect(bake.dsp.fractalBinPosition(bins - 1, sampleRate, fftSize) == 1)
+            for bin in 1..<bins {
+                let frequency = Double(bin) * sampleRate / Double(fftSize)
+                let reference = Float(min(max(log2(frequency / 20) / log2(sampleRate * 0.5 / 20), 0), 1))
+                let actual = bake.dsp.fractalBinPosition(bin, sampleRate, fftSize)
+                #expect(abs(actual - reference) <= max(reference.ulp, Float.leastNonzeroMagnitude), "bin \(bin) at \(sampleRate)")
+            }
+        }
     }
 
     /// The raw mask's bits are frozen: libm and Metal sin/pow gave different bits on a new Mac (M5 Ultra,

@@ -133,7 +133,7 @@ struct ModulationGoldenTests {
         "singleCycle.pulse": 13368562782352794499,
         "singleCycle.shaped": 7631037880590179651,
         // Fractal Filter re-taken 2026-12-29: its mask moved from Metal sin/pow (different bits per GPU) to BAKE's own
-        // CPU math, the same on every Mac. A one-time change of about 1e-5 relative in the mask.
+        // CPU math (and Randomized phase from its own sin/cos), the same on every Mac. A one-time change.
         "fractalFilter": 2185375539728745273,
         "fractalFilter.fft1024": 11916503850292811215,
         "fractalFilter.pattern.cantor": 2185375539728745273,
@@ -141,7 +141,7 @@ struct ModulationGoldenTests {
         "fractalFilter.pattern.julia": 3515878229257810243,
         "fractalFilter.pattern.koch": 6252922964590383029,
         "fractalFilter.phaseMode.preserved": 2185375539728745273,
-        "fractalFilter.phaseMode.randomized": 8184121306831858669,
+        "fractalFilter.phaseMode.randomized": 2342529790644681348,
         "fractalFilter.phaseMode.mirrored": 13590854488028350319,
         "envelope": 2473577668339541757,
         "resonator": 1474359751824395798,

@@ -1,7 +1,6 @@
 import BakeDSP
 import BakeGPU
 import BakeGraph
-import Foundation
 
 /// Fractal Filter: a recursive spectral mask over a CPU STFT. The mask is computed on the CPU with BAKE's own
 /// sin/pow (not Metal's), so a saved patch renders the same bits on every Mac.
@@ -74,15 +73,8 @@ final class FractalFilterProcessor: StepProcessor {
         outputChunk.initialize(repeating: 0, count: max(chunkCapacity, 1))
         positions = .allocate(capacity: bins)
         for bin in 0..<bins {
-            (positions + bin).initialize(to: Self.position(bin: bin, sampleRate: sampleRate, fftSize: fftSize))
+            (positions + bin).initialize(to: bake.dsp.fractalBinPosition(bin, sampleRate, fftSize))
         }
-    }
-
-    /// Log-frequency position 0...1 of a bin: 20 Hz to Nyquist, in double, rounded once to Float.
-    static func position(bin: Int, sampleRate: Double, fftSize: Int) -> Float {
-        guard bin > 0 else { return 0 }
-        let frequency = Double(bin) * sampleRate / Double(fftSize)
-        return Float(min(max(log2(frequency / 20) / log2(sampleRate * 0.5 / 20), 0), 1))
     }
 
     deinit {
