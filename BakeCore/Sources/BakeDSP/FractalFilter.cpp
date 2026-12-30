@@ -5,10 +5,12 @@
 #include <cstdint>
 #include <limits>
 
+// No fused multiply-add anywhere in this file: the mask must come out bit-identical on every Mac and
+// compiler, so each step is one correctly rounded IEEE operation.
+#pragma clang fp contract(off)
+
 namespace bake::dsp {
 namespace {
-
-constexpr float pi = 3.14159265358979323846f;
 
 float fract(float value) noexcept {
     return value - std::floor(value);
@@ -74,8 +76,8 @@ float rawAt(const FractalMaskSettings& settings, float x) noexcept {
         const float u = fract(std::fabs(x - center) * warp * scale);
         const float seed = patternSeed(u, settings.pattern);
         const float texture = 0.03f + 0.97f * seed;
-        const float resonanceBase = std::sin(pi * fract(scale * x));
-        const float resonance = 1.0f + 3.0f * std::pow(resonanceBase, 2.0f * q);
+        const float resonanceBase = fractalSinPi(fract(scale * x));
+        const float resonance = 1.0f + 3.0f * fractalPow(resonanceBase, 2.0f * q);
         mask *= texture * resonance;
     }
     return std::isfinite(mask) ? mask : 0.0f;
@@ -95,6 +97,60 @@ float phaseUnit(std::uint32_t seed, std::uint32_t index) noexcept {
 }
 
 } // namespace
+
+// sin and pow from the C library (or Metal) may differ in the last bit between machines and OS releases,
+// which changed Fractal Filter's sound on a new Mac. These use only + - * /, floor, frexp and ldexp, all
+// exact or correctly rounded, in double, so every machine computes the same float.
+float fractalSinPi(float t) noexcept {
+    if (!(t > 0.0f && t < 1.0f)) {
+        return 0.0f;
+    }
+    const double folded = std::min(static_cast<double>(t), 1.0 - static_cast<double>(t)); // sin(pi t) = sin(pi (1 - t))
+    const double x = 3.14159265358979323846 * folded;                                     // 0 ... pi/2
+    const double x2 = x * x;
+    // Taylor series to x^19, nested: x (1 - x^2/(2*3) (1 - x^2/(4*5) (...))). The next term is below 1e-15 at pi/2.
+    double series = 1.0;
+    for (int k = 9; k >= 1; --k) {
+        series = 1.0 - x2 / static_cast<double>((2 * k) * (2 * k + 1)) * series;
+    }
+    return static_cast<float>(x * series);
+}
+
+float fractalPow(float base, float exponent) noexcept {
+    if (!(exponent > 0.0f) || !(base > 0.0f)) {
+        return 0.0f;
+    }
+    if (base >= 1.0f) {
+        return 1.0f;
+    }
+    // log2(base) = k + ln(m) / ln 2 with m in [sqrt(1/2), sqrt(2)); ln(m) = 2 atanh(s), s = (m - 1) / (m + 1).
+    int k = 0;
+    double m = std::frexp(static_cast<double>(base), &k);
+    if (m < 0.70710678118654752440) {
+        m *= 2.0;
+        k -= 1;
+    }
+    const double s = (m - 1.0) / (m + 1.0);
+    const double s2 = s * s;
+    double series = 1.0 / 23.0; // |s| < 0.172, so terms past s^23 are below 1e-18
+    for (int odd = 21; odd >= 1; odd -= 2) {
+        series = series * s2 + 1.0 / static_cast<double>(odd);
+    }
+    constexpr double ln2 = 0.69314718055994530942;
+    const double log2Base = static_cast<double>(k) + 2.0 * s * series / ln2;
+    const double y = static_cast<double>(exponent) * log2Base; // < 0
+    if (y < -160.0) {
+        return 0.0f; // below the smallest float
+    }
+    // 2^y = 2^n e^(f ln 2) with f in [0, 1); Taylor series to z^19, the next term below 1e-20.
+    const double n = std::floor(y);
+    const double z = (y - n) * ln2;
+    double power = 1.0;
+    for (int term = 19; term >= 1; --term) {
+        power = power * z / static_cast<double>(term) + 1.0;
+    }
+    return static_cast<float>(std::ldexp(power, static_cast<int>(n)));
+}
 
 void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
                     std::size_t binCount, float* output) noexcept {

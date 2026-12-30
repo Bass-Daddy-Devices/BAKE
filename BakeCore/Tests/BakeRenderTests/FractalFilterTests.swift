@@ -48,6 +48,61 @@ struct FractalFilterTests {
         }
     }
 
+    /// The mask's own sin and pow: within a float rounding of the library, exact where they must be.
+    @Test func theMaskMathMatchesTheLibrary() {
+        #expect(bake.dsp.fractalSinPi(0) == 0)
+        #expect(bake.dsp.fractalSinPi(0.5) == 1)
+        #expect(bake.dsp.fractalSinPi(0.25) == Float(sin(Double.pi / 4)))
+        for step in 1..<8_192 {
+            let t = Float(step) / 8_192
+            let reference = Float(sin(Double.pi * Double(t)))
+            #expect(abs(bake.dsp.fractalSinPi(t) - reference) <= reference.ulp, "sin(pi \(t))")
+        }
+        for exponent: Float in [0.2, 1, 2.3, 4.6, 20, 100] {
+            #expect(bake.dsp.fractalPow(0, exponent) == 0)
+            #expect(bake.dsp.fractalPow(1, exponent) == 1)
+            for step in 1..<4_096 {
+                let base = Float(step) / 4_096
+                let reference = Float(pow(Double(base), Double(exponent)))
+                let actual = bake.dsp.fractalPow(base, exponent)
+                if reference < Float.leastNormalMagnitude {
+                    #expect(actual <= Float.leastNormalMagnitude, "\(base)^\(exponent)")
+                } else {
+                    #expect(abs(actual - reference) <= reference.ulp, "\(base)^\(exponent)")
+                }
+            }
+        }
+        #expect(bake.dsp.fractalPow(0.37, 1) == 0.37)
+    }
+
+    /// The raw mask's bits are frozen: libm and Metal sin/pow gave different bits on a new Mac (M5 Ultra,
+    /// macOS 27.2) and moved Fractal Filter's sound. Positions are exact binary fractions so only the mask counts.
+    @Test func theRawMaskHasTheSameBitsOnEveryMac() {
+        let bins = 1_025
+        let positions = (0..<bins).map { Float($0) / Float(bins - 1) }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for pattern: bake.dsp.FractalMaskPattern in [.cantor, .mandelbrot, .julia, .koch] {
+            for iterations: UInt32 in [1, 4, 16] {
+                for (warp, q): (Float, Float) in [(0.1, 0.1), (1, 1), (3.7, 2.3), (10, 50)] {
+                    var settings = bake.dsp.FractalMaskSettings()
+                    settings.iterations = iterations
+                    settings.warp = warp
+                    settings.center = 0.37
+                    settings.q = q
+                    settings.pattern = pattern
+                    var mask = [Float](repeating: 0, count: bins)
+                    positions.withUnsafeBufferPointer { x in
+                        mask.withUnsafeMutableBufferPointer { bake.dsp.fractalMaskRaw(settings, x.baseAddress, bins, $0.baseAddress) }
+                    }
+                    for value in mask {
+                        hash = (hash ^ UInt64(value.bitPattern)) &* 0x0000_0100_0000_01b3
+                    }
+                }
+            }
+        }
+        #expect(hash == 8_634_265_138_518_830_135, "raw mask fingerprint: \(hash)")
+    }
+
     @Test func cantorDepthOneHasTheSpecifiedNotchBands() {
         let positions = (0..<8_193).map { Float($0) / Float(8_192) }
         var settings = bake.dsp.FractalMaskSettings()

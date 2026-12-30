@@ -27,6 +27,11 @@ struct FractalMaskSettings {
 void fractalMaskRaw(const FractalMaskSettings& settings, const float* positions,
                     std::size_t binCount, float* output) noexcept;
 
+/// sin(pi t) for t in [0, 1), and base^exponent for base in [0, 1] and exponent > 0, built only from correctly
+/// rounded IEEE operations so the mask has the same bits on every Mac (libm and Metal may differ in the last bit).
+float fractalSinPi(float t) noexcept;
+float fractalPow(float base, float exponent) noexcept;
+
 /// Normalises one frame's raw mask with equal-octave 1/k weighting and clamps it to the spec's bounds.
 void fractalMaskNormalise(float* rawMask, std::size_t binCount) noexcept;
 
