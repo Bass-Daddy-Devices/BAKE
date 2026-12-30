@@ -142,7 +142,7 @@ struct NodeCardView: View, Equatable {
         // A Dock diamond dropped on the card (V2): ask which control it drives.
         .dropDestination(for: String.self) { texts, location in
             guard let output = texts.lazy.compactMap(ModulatorDrop.output(in:)).first,
-                  !ModulatorDrop.choices(on: node, in: project).isEmpty else { return false }
+                  !ModulatorDrop.choices(on: node, in: project, for: output).isEmpty else { return false }
             pendingDrop = PendingModulatorDrop(output: output, location: location)
             return true
         }
@@ -201,7 +201,7 @@ private struct ModulatorDropMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Modulate").font(.caption).foregroundStyle(.secondary).padding(.bottom, 2)
-            ForEach(ModulatorDrop.choices(on: node, in: project), id: \.parameter.id) { choice in
+            ForEach(ModulatorDrop.choices(on: node, in: project, for: output), id: \.parameter.id) { choice in
                 Button {
                     $project.edit { try? $0.replaceModulation(of: node.id, parameter: choice.parameter.id, with: output) }
                     dismiss()

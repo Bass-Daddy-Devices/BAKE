@@ -56,8 +56,13 @@ enum CustomNodeFlattener {
         if only == nil {
             let found = modulatorErrors(project)
             guard found.isEmpty else { return Result(project: project, origin: [:], outputs: [:], errors: found) }
-            project.nodes += project.modulators
-            project.edges += project.modulationEdges
+            // Only modulators that drive something compile (2e-2): an unassigned one can't change the sound,
+            // and its taps (or an untapped follower) shouldn't cost work or raise errors.
+            let assigned = Set(project.modulators.map(\.id).filter { id in
+                project.modulationEdges.contains { $0.from.node == id }
+            })
+            project.nodes += project.modulators.filter { assigned.contains($0.id) }
+            project.edges += project.modulationEdges.filter { assigned.contains($0.from.node) || assigned.contains($0.to.node) }
             project.modulators = []
             project.modulationEdges = []
         }

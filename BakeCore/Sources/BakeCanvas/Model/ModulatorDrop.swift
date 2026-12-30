@@ -36,8 +36,10 @@ public enum ModulatorDrop {
         public let source: InspectorSections.ModulationSource
     }
 
-    /// The card's modulatable controls: free ones first, then driven ones, each in catalog order.
-    public static func choices(on node: Node, in project: ProjectFile) -> [Choice] {
+    /// The card's modulatable controls: free ones first, then driven ones, each in catalog order. With the
+    /// dragged `output`, a card it can't drive without closing a loop offers nothing (2e-2).
+    public static func choices(on node: Node, in project: ProjectFile, for output: PinRef? = nil) -> [Choice] {
+        if let output, project.wouldLoop(assigning: output, to: node.id) { return [] }
         let all = InspectorSections(node: node, in: project).modulation.map { Choice(parameter: $0.parameter, source: $0.source) }
         return all.filter { $0.source == .none } + all.filter { $0.source != .none }
     }

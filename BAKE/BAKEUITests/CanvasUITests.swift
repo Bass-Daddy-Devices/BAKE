@@ -48,6 +48,16 @@ final class CanvasUITests: XCTestCase {
         card.staticTexts[title].firstMatch.click()
     }
 
+    /// An item of the open **New Modulator** submenu (the Dock's or + Mod's), found by its title. On macOS 27
+    /// a SwiftUI menu button's accessibility identifier doesn't reach its menu item (every item reports
+    /// `menuAction:`), so items are found by title, scoped to the submenu so a hidden menu-bar item can't match.
+    @MainActor
+    private func newModulatorItem(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let submenu = app.menuItems["New Modulator"].firstMatch
+        submenu.hover()
+        return submenu.menuItems[title].firstMatch
+    }
+
     /// V2: the Inspector's pin puts a control on the card, and undo takes it off again.
     @MainActor
     func testPinningAControlPutsItOnTheCard() {
@@ -296,8 +306,7 @@ final class CanvasUITests: XCTestCase {
         select(card, titled: "Filters")
         let inspector = app.descendants(matching: .any)["inspector"].firstMatch
         openAddModulation("cutoff", in: app)
-        app.menuItems["New Modulator"].firstMatch.hover()
-        let lfo = app.menuItems["newModulator.lfo"].firstMatch
+        let lfo = newModulatorItem("LFO", in: app)
         XCTAssertTrue(lfo.waitForExistence(timeout: 2), "no LFO under New Modulator")
         lfo.click()
 
@@ -334,8 +343,7 @@ final class CanvasUITests: XCTestCase {
         let dock = app.descendants(matching: .any)["modsDock"].firstMatch
         XCTAssertTrue(dock.waitForExistence(timeout: 2), "no Dock")
         dock.descendants(matching: .any)["addModulator"].firstMatch.click()
-        app.menuItems["New Modulator"].firstMatch.hover()
-        let lfo = app.menuItems["dockNewModulator.lfo"].firstMatch
+        let lfo = newModulatorItem("LFO", in: app)
         XCTAssertTrue(lfo.waitForExistence(timeout: 2))
         lfo.click()
 
@@ -364,8 +372,7 @@ final class CanvasUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         let dock = app.descendants(matching: .any)["modsDock"].firstMatch
         dock.descendants(matching: .any)["addModulator"].firstMatch.click()
-        app.menuItems["New Modulator"].firstMatch.hover()
-        let random = app.menuItems["dockNewModulator.random"].firstMatch
+        let random = newModulatorItem("Random", in: app)
         XCTAssertTrue(random.waitForExistence(timeout: 2))
         random.click()
         select(card, titled: "Filters")
@@ -396,14 +403,60 @@ final class CanvasUITests: XCTestCase {
         XCTAssertTrue(dock.waitForNonExistence(timeout: 2), "the Dock shows inside a custom node")
     }
 
+    /// 2e-2: a follower added with Filters selected taps Filters; dragging it onto Filters' Cutoff would loop and
+    /// is refused, until the tap is moved to Audio.
+    @MainActor
+    func testATapRefusesALoopUntilItIsMoved() {
+        let app = launchWithNewDocument()
+        addNode("Audio", from: "In & Out", in: app)
+        let audio = app.descendants(matching: .any)["node.audio"].firstMatch
+        XCTAssertTrue(audio.waitForExistence(timeout: 2))
+        addNode("Filters", from: "Effects", in: app)
+        let filters = app.descendants(matching: .any)["node.filters"].firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout: 2))
+        let from = audio.descendants(matching: .any)["pin.out"].firstMatch
+        let into = filters.descendants(matching: .any)["pin.in"].firstMatch
+        XCTAssertTrue(from.waitForExistence(timeout: 2) && into.exists, "no pins to wire")
+        from.press(forDuration: 0.3, thenDragTo: into)
+
+        // 1. New Modulator ▸ Envelope Follower with Filters selected taps Filters.
+        select(filters, titled: "Filters")
+        let diamond = addModulator("Envelope Follower", named: "Envelope Follower 1", in: app)
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        let tap = inspector.descendants(matching: .any)["tap.in1"].firstMatch
+        XCTAssertTrue(tap.waitForExistence(timeout: 2), "the follower has no Tap row")
+        XCTAssertTrue(waitForValue("Filters", of: tap), "the tap isn't the selected card")
+
+        // 2. Driving Filters' Cutoff from it would loop: the drop is refused.
+        select(filters, titled: "Filters")
+        let row = inspector.descendants(matching: .any)["row.cutoff"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 2))
+        diamond.press(forDuration: 0.5, thenDragTo: row)
+        let source = inspector.descendants(matching: .any)["modulator.cutoff"].firstMatch
+        XCTAssertFalse(source.waitForExistence(timeout: 2), "a looping drop was accepted")
+
+        // 3. Tap Audio instead, and the same drop is taken.
+        diamond.click()
+        XCTAssertTrue(tap.waitForExistence(timeout: 2))
+        tap.click()
+        let audioChoice = app.menuItems["Audio"].firstMatch
+        XCTAssertTrue(audioChoice.waitForExistence(timeout: 2), "Audio isn't offered as a tap")
+        audioChoice.click()
+        XCTAssertTrue(waitForValue("Audio", of: tap), "the tap didn't move to Audio")
+        select(filters, titled: "Filters")
+        XCTAssertTrue(row.waitForExistence(timeout: 2))
+        diamond.press(forDuration: 0.5, thenDragTo: row)
+        XCTAssertTrue(source.waitForExistence(timeout: 3), "the drop wasn't taken once the loop was gone")
+        XCTAssertEqual(source.label, "Envelope Follower 1")
+    }
+
     /// Adds a quick modulator from the Dock's + ▸ New Modulator, and returns its diamond.
     @MainActor
-    private func addModulator(_ kind: String, named name: String, in app: XCUIApplication) -> XCUIElement {
+    private func addModulator(_ title: String, named name: String, in app: XCUIApplication) -> XCUIElement {
         let dock = app.descendants(matching: .any)["modsDock"].firstMatch
         XCTAssertTrue(dock.waitForExistence(timeout: 2), "no Dock")
         dock.descendants(matching: .any)["addModulator"].firstMatch.click()
-        app.menuItems["New Modulator"].firstMatch.hover()
-        let item = app.menuItems["dockNewModulator.\(kind)"].firstMatch
+        let item = newModulatorItem(title, in: app)
         XCTAssertTrue(item.waitForExistence(timeout: 2))
         item.click()
         let diamond = dock.buttons[name].firstMatch
@@ -415,7 +468,7 @@ final class CanvasUITests: XCTestCase {
     @MainActor
     func testDoubleClickingADiamondOpensTheStudio() {
         let app = launchWithNewDocument()
-        let diamond = addModulator("lfo", named: "LFO 1", in: app)
+        let diamond = addModulator("LFO", named: "LFO 1", in: app)
         let dock = app.descendants(matching: .any)["modsDock"].firstMatch
         diamond.doubleClick()
         XCTAssertTrue(app.staticTexts["— Modulator"].waitForExistence(timeout: 2), "the Studio didn't open")
@@ -433,7 +486,7 @@ final class CanvasUITests: XCTestCase {
         addNode("Filters", from: "Effects", in: app)
         let filters = app.descendants(matching: .any)["node.filters"].firstMatch
         XCTAssertTrue(filters.waitForExistence(timeout: 2))
-        let diamond = addModulator("lfo", named: "LFO 1", in: app)
+        let diamond = addModulator("LFO", named: "LFO 1", in: app)
         let editRig = app.descendants(matching: .any)["inspector"].firstMatch.buttons["editRig"]
         XCTAssertTrue(editRig.waitForExistence(timeout: 2), "no Edit Rig in the modulator view")
         editRig.click()

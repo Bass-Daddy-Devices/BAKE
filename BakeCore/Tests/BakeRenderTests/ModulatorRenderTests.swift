@@ -136,4 +136,54 @@ struct ModulatorRenderTests {
         let dry = try await base(in: directory).patch.render(in: directory.appendingPathComponent("dry"), chunkFrames: 777)
         #expect(dry["main"] != samples, "the modulation must actually move the sound")
     }
+
+    /// 2e-2: New Modulator ▸ Envelope Follower, tapping Audio, sounds like the follower wired on the canvas.
+    @Test func aQuickFollowerTapRendersLikeTheWiredFollower() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var wired = try base(in: directory)
+        let follower = wired.patch.graph.add(.envelopeFollower, NodeCatalog.defaultParameters(for: .envelopeFollower))
+        wired.patch.wire(wired.audio, "out", to: follower)
+        wired.patch.wire(follower, "out", to: wired.filters, cutoff)
+
+        var quick = try base(in: directory)
+        let added = quick.patch.graph.project.addQuickModulator(.envelopeFollower)
+        let modulator = try #require(added)
+        try quick.patch.graph.project.setTap(PinRef(node: modulator, pin: "in1"), from: PinRef(node: quick.audio, pin: "out"))
+        try quick.patch.graph.project.assign(PinRef(node: modulator, pin: "out1"), to: quick.filters, parameter: "cutoff")
+        #expect(quick.patch.graph.project.edges.count == 2, "no tap or modulation wire on the canvas")
+
+        let expected = try await wired.patch.render(in: directory.appendingPathComponent("wired"), chunkFrames: 777)
+        let chunked = try await quick.patch.render(in: directory.appendingPathComponent("quick"), chunkFrames: 777)
+        let whole = try await quick.patch.render(in: directory.appendingPathComponent("whole"), chunkFrames: 1 << 20)
+        let samples = try #require(expected["main"])
+        #expect(samples.count == 2 && samples[0].count == 24_000)
+        #expect(chunked["main"] == samples)
+        #expect(whole["main"] == samples)
+
+        let dry = try await base(in: directory).patch.render(in: directory.appendingPathComponent("dry"), chunkFrames: 777)
+        #expect(dry["main"] != samples, "the follower must actually move the sound")
+    }
+
+    /// 2e-2: modulators that drive nothing aren't compiled, so they can't change the sound — untapped,
+    /// tapped, a source or a follower.
+    @Test func unassignedModulatorsDontChangeTheSound() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var idle = try base(in: directory)
+        idle.patch.graph.project.addQuickModulator(.lfo)
+        idle.patch.graph.project.addQuickModulator(.pitchFollower)
+        let added = idle.patch.graph.project.addQuickModulator(.envelopeFollower)
+        let tapped = try #require(added)
+        try idle.patch.graph.project.setTap(PinRef(node: tapped, pin: "in1"), from: PinRef(node: idle.audio, pin: "out"))
+        #expect(idle.patch.graph.project.modulators.count == 3)
+
+        let dry = try await base(in: directory).patch.render(in: directory.appendingPathComponent("dry"), chunkFrames: 777)
+        let actual = try await idle.patch.render(in: directory.appendingPathComponent("idle"), chunkFrames: 777)
+        let samples = try #require(dry["main"])
+        #expect(samples.count == 2 && samples[0].count == 24_000)
+        #expect(actual["main"] == samples)
+    }
 }

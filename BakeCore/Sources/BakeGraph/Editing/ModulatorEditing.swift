@@ -48,6 +48,7 @@ extension ProjectFile {
         else { throw .unknownPin }
         let input = PinRef(node: target, pin: NodeCatalog.modulationPinID(for: parameter))
         if edge(into: input) != nil || modulationEdge(into: input) != nil { throw .inputOccupied }
+        if wouldLoop(assigning: output, to: target) { throw .cycle }
         nodes[index].setModulated(parameter, true)
         modulationEdges.append(Edge(from: output, to: input))
     }
@@ -66,9 +67,30 @@ extension ProjectFile {
         if let source {
             guard let pin = pin(source), pin.direction == .output else { throw .unknownPin }
             guard pin.signal == .audio else { throw .typeMismatch }
+            if wouldLoop(tapping: source, into: port) { throw .cycle }
         }
         modulationEdges.removeAll { $0.to == port }
         if let source { modulationEdges.append(Edge(from: source, to: port)) }
+    }
+
+    /// Canvas wires and modulation edges as one graph, without the Feedback back-edges (as the scheduler
+    /// orders it): a modulator is a node, its taps feed it and its assignments leave it.
+    private func modulationOrdering() -> [Edge] {
+        var combined = self
+        combined.edges += modulationEdges
+        return combined.orderingEdges()
+    }
+
+    /// Whether feeding `port` from `source` would close a loop: `source` is downstream of something the
+    /// modulator drives. The port's current tap can't count: it leads into the modulator, not away from it.
+    public func wouldLoop(tapping source: PinRef, into port: PinRef) -> Bool {
+        ProjectFile.reach(from: [port.node], along: modulationOrdering(), forward: true).contains(source.node)
+    }
+
+    /// Whether driving a control of `target` from `output` would close a loop: one of the modulator's tap
+    /// sources is `target` or downstream of it.
+    public func wouldLoop(assigning output: PinRef, to target: NodeID) -> Bool {
+        ProjectFile.reach(from: [target], along: modulationOrdering(), forward: true).contains(output.node)
     }
 
     /// Drops modulation edges whose canvas end is no longer on the canvas (after grouping or ungrouping).
@@ -82,10 +104,16 @@ extension ProjectFile {
         }
     }
 
-    /// What New Modulator offers (2e-1): the sources, then the processors that shape another signal
-    /// wired to them in the Studio. Envelope and the followers join in 2e-2, with taps.
+    /// What New Modulator offers: every modulation kind (2e-2). The sources, then the processors that shape
+    /// another signal wired to them in the Studio, then the followers, which listen to a tap.
     public static var quickModulatorKinds: [NodeKind] {
-        [.lfo, .random, .macro, .clock, .sampleAndHold, .math, .logic, .quantizer]
+        [.lfo, .random, .macro, .clock, .envelope, .sampleAndHold, .math, .logic, .quantizer,
+         .envelopeFollower, .pitchFollower, .transientDetector, .featureFollower]
+    }
+
+    /// Kinds that follow audio: their quick modulator has an input, "Tap", fed by Tap Audio From.
+    public static func needsTap(_ kind: NodeKind) -> Bool {
+        [.envelopeFollower, .pitchFollower, .transientDetector, .featureFollower].contains(kind)
     }
 
     /// Kinds that do little until something is wired into them, so New Modulator opens their Studio.
@@ -94,23 +122,36 @@ extension ProjectFile {
     }
 
     /// A modulator holding one `kind` with its controls on the modulator, named "<Title> <n>".
-    /// Nil for kinds that aren't in `quickModulatorKinds`.
+    /// A follower also gets an Inputs card with one port, "Tap", and an output for each of its control
+    /// outputs, named as its pins are (Out, Confidence). Nil for kinds that aren't in `quickModulatorKinds`.
     @discardableResult
     public mutating func addQuickModulator(_ kind: NodeKind) -> NodeID? {
-        guard Self.quickModulatorKinds.contains(kind),
-              let output = Self.defaultPins(of: kind).first(where: { $0.direction == .output && $0.signal == .control })
-        else { return nil }
+        let controlOutputs = Self.defaultPins(of: kind).filter { $0.direction == .output && $0.signal == .control }
+        guard Self.quickModulatorKinds.contains(kind), let first = controlOutputs.first else { return nil }
         // A Macro can't be promoted: it is already the definition's `macro.1` control.
         let promotable = Self.canPromote(kind)
             ? NodeCatalog.definition(for: kind).parameters.filter { $0.role != .hidden }.map(\.id) : []
         let source = Node(kind: kind, parameters: NodeCatalog.defaultParameters(for: kind),
                           promoted: promotable.isEmpty ? nil : promotable)
-        let outputs = Node(kind: .customOutput, ports: [CustomPort(id: "out1", name: "Out")])
+        // Every other kind keeps the one output it had in 2e-1.
+        let exposed = Self.needsTap(kind) ? controlOutputs : [first]
+        let ports = exposed.enumerated().map { index, pin in
+            CustomPort(id: "out\(index + 1)", name: Self.needsTap(kind) ? NodeCatalog.label(of: pin.id, on: source) : "Out")
+        }
+        let outputs = Node(kind: .customOutput, ports: ports)
+        var nodes = [source, outputs]
+        var edges = zip(exposed, ports).map { pin, port in
+            Edge(from: PinRef(node: source.id, pin: pin.id), to: PinRef(node: outputs.id, pin: port.id))
+        }
+        if Self.needsTap(kind) {
+            let inputs = Node(kind: .customInput, ports: [CustomPort(id: "in1", name: "Tap")])
+            nodes.insert(inputs, at: 0)
+            edges.insert(Edge(from: PinRef(node: inputs.id, pin: "in1"), to: PinRef(node: source.id, pin: "in")), at: 0)
+        }
         let title = kind.title
         let taken = customNodes.filter { $0.kind == .modulation && $0.name.hasPrefix(title + " ") }.count
         let definition = CustomNodeDefinition(
-            name: "\(title) \(taken + 1)", kind: .modulation, nodes: [source, outputs],
-            edges: [Edge(from: PinRef(node: source.id, pin: output.id), to: PinRef(node: outputs.id, pin: "out1"))]
+            name: "\(title) \(taken + 1)", kind: .modulation, nodes: nodes, edges: edges
         )
         customNodes.append(definition)
         return addModulator(definition: definition.id)
