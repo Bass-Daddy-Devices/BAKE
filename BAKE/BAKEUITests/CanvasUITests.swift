@@ -421,7 +421,7 @@ final class CanvasUITests: XCTestCase {
 
         // 1. New Modulator ▸ Envelope Follower with Filters selected taps Filters.
         select(filters, titled: "Filters")
-        let diamond = addModulator("envelopeFollower", named: "Envelope Follower 1", in: app)
+        let diamond = addModulator("Envelope Follower", named: "Envelope Follower 1", in: app)
         let inspector = app.descendants(matching: .any)["inspector"].firstMatch
         let tap = inspector.descendants(matching: .any)["tap.in1"].firstMatch
         XCTAssertTrue(tap.waitForExistence(timeout: 2), "the follower has no Tap row")
