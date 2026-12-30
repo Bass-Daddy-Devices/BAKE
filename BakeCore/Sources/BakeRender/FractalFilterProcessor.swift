@@ -1,11 +1,11 @@
 import BakeDSP
 import BakeGPU
 import BakeGraph
-import Metal
+import Foundation
 
-/// Fractal Filter uses the Metal spectral mask with the reference CPU STFT.
+/// Fractal Filter: a recursive spectral mask over a CPU STFT. The mask is computed on the CPU with BAKE's own
+/// sin/pow (not Metal's), so a saved patch renders the same bits on every Mac.
 final class FractalFilterProcessor: StepProcessor {
-    private let kernel: FractalFilterKernel
     private let sampleRate: Double
     private let fftSize: Int
     private let layout: bake.dsp.StftLayout
@@ -29,7 +29,7 @@ final class FractalFilterProcessor: StepProcessor {
     private let phases: UnsafeMutablePointer<UInt32>
     private let outputChunk: UnsafeMutablePointer<Float>
     private let chunkCapacity: Int
-    private var frameTable: [FractalMaskFrame] = []
+    private let positions: UnsafeMutablePointer<Float>
 
     init(step: RenderStep, sampleRate: Double, gpu: GPUContext, pool: BufferPool, maxChunkFrames: Int) throws {
         guard let input = step.inputs["in"], let output = step.outputs["out"] else {
@@ -72,14 +72,17 @@ final class FractalFilterProcessor: StepProcessor {
         masks.initialize(repeating: 0, count: rowsNeeded * bins)
         phases.initialize(repeating: 0, count: rowsNeeded)
         outputChunk.initialize(repeating: 0, count: max(chunkCapacity, 1))
-        frameTable.reserveCapacity(rowsNeeded)
-        do {
-            kernel = try FractalFilterKernel(
-                gpu: gpu, maxFrames: rowsNeeded, maxBins: bins, sampleRate: sampleRate, fftSize: fftSize
-            )
-        } catch {
-            throw RenderError.gpuUnavailable
+        positions = .allocate(capacity: bins)
+        for bin in 0..<bins {
+            (positions + bin).initialize(to: Self.position(bin: bin, sampleRate: sampleRate, fftSize: fftSize))
         }
+    }
+
+    /// Log-frequency position 0...1 of a bin: 20 Hz to Nyquist, in double, rounded once to Float.
+    static func position(bin: Int, sampleRate: Double, fftSize: Int) -> Float {
+        guard bin > 0 else { return 0 }
+        let frequency = Double(bin) * sampleRate / Double(fftSize)
+        return Float(min(max(log2(frequency / 20) / log2(sampleRate * 0.5 / 20), 0), 1))
     }
 
     deinit {
@@ -90,11 +93,16 @@ final class FractalFilterProcessor: StepProcessor {
         masks.deallocate()
         phases.deallocate()
         outputChunk.deallocate()
+        positions.deallocate()
     }
 
-    private func pattern(at frame: Int) -> FractalMaskPattern {
-        let index = min(max(Int(pattern.valueAt(frame).rounded()), 0), 3)
-        return FractalMaskPattern(rawValue: UInt32(index)) ?? .cantor
+    private func pattern(at frame: Int) -> bake.dsp.FractalMaskPattern {
+        switch min(max(Int(pattern.valueAt(frame).rounded()), 0), 3) {
+        case 0: .cantor
+        case 1: .mandelbrot
+        case 2: .julia
+        default: .koch
+        }
     }
 
     func process(frames: Range<Int>) async throws {
@@ -102,30 +110,19 @@ final class FractalFilterProcessor: StepProcessor {
         let covered = bake.dsp.stftFramesCovering(layout, inputFrames, frames.lowerBound, frames.count)
         let firstFrame = Int(covered.first)
         let frameCount = Int(covered.count)
-        guard frameCount > 0 && frameCount <= frameCapacity else { throw RenderError.gpuUnavailable }
+        guard frameCount > 0 && frameCount <= frameCapacity else { throw RenderError.unsupportedNode(.fractalFilter) }
         let bins = fftSize / 2 + 1
-        frameTable.removeAll(keepingCapacity: true)
         for row in 0..<frameCount {
             let center = min(max(Int(bake.dsp.stftFrameCenter(layout, firstFrame + row)), 0), max(inputFrames - 1, 0))
-            frameTable.append(FractalMaskFrame(
-                iterations: Int(iterations.valueAt(center).rounded()),
-                warp: Double(warp.valueAt(center)),
-                center: Double(0.5 + 0.5 * bias.valueAt(center)),
-                q: Double(q.valueAt(center)), pattern: pattern(at: center)
-            ))
+            // The same clamps and Double → Float roundings the Metal frame table used, so the settings keep their bits.
+            var settings = bake.dsp.FractalMaskSettings()
+            settings.iterations = UInt32(min(max(Int(iterations.valueAt(center).rounded()), 1), 16))
+            settings.warp = Float(min(max(Double(warp.valueAt(center)), 0.1), 10))
+            settings.center = Float(min(max(Double(0.5 + 0.5 * bias.valueAt(center)), 0), 1))
+            settings.q = Float(min(max(Double(q.valueAt(center)), 0.1), 50))
+            settings.pattern = pattern(at: center)
+            bake.dsp.fractalMaskRaw(settings, positions, bins, masks + row * bins)
             phases[row] = UInt32(min(max(Int(phase.valueAt(center).rounded()), 0), 2))
-        }
-        let gpuOutput: any MTLBuffer
-        do {
-            gpuOutput = try await kernel.run(
-                frames: frameTable, binRange: 0..<bins, totalBins: bins, sampleRate: sampleRate, fftSize: fftSize
-            )
-        } catch {
-            throw RenderError.gpuUnavailable
-        }
-        let gpuMasks = gpuOutput.contents().assumingMemoryBound(to: Float.self)
-        for row in 0..<frameCount {
-            masks.advanced(by: row * bins).update(from: gpuMasks + row * bins, count: bins)
         }
         for channel in outputChannels.indices {
             let input = inputChannels[min(channel, inputChannels.count - 1)]
