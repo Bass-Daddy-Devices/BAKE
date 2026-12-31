@@ -1,17 +1,17 @@
 ---
 title: BAKE — handoff for agents without the Mac
-description: "Summary of BAKE for cloud sessions: what it is, current state, the rules, how to verify C++ without a Mac, and how to deliver. Moved out of git on 2026-11-03."
+description: "Summary of BAKE for cloud sessions: what it is, current state, the rules, how to verify C++ without a Mac, and how to deliver. Back in git under docs/v2 since 2026-12-19; state updated 2026-12-30."
 tags:
   - handoff
   - agents
 ---
 # BAKE — handoff for agents without the Mac (cloud sessions)
 
-> Moved out of the git repository into the knowledge base on 2026-11-03 (internal docs stay out of git). A cloud clone doesn't have this file; paste it into the task when you start one.
+> This file lives in git at `docs/v2/HANDOFF.md` (the live V2 packet, promoted 2026-12-19); a cloud clone has it. The frozen V1 knowledge base is on the owner's Mac only and is reference, not current truth.
 
 Read this, then `AGENTS.md`, then `.agents/skills/bake-contributor/SKILL.md` and its spec
-(`references/node-development-spec.md`, the full contract). The project's knowledge base (PRD,
-decisions, roadmap, plans, the wiki) lives outside git on the owner's Mac; this file is its summary.
+(`references/node-development-spec.md`, the full contract). V2's current truth is `docs/v2/`
+(decisions, strategy, architecture, roadmap, and the specs and plans for each slice) plus the code.
 
 ## What BAKE is
 
@@ -30,27 +30,25 @@ A SwiftUI app sits over the Swift package `BakeCore`:
 | `BakeCanvas` | SwiftUI canvas |
 | `BakeSession` | Bakes, files, the library, the media cache |
 
-## State (2026-11-03, `main`)
+## State (2026-12-30, `main` @ `f7c8118`)
 
-- **63 node kinds**, plus `custom`, `customInput` and `customOutput`, and `stepSwitchFanOut` (a
-  legacy kind that keeps saved Switches working). `NodeCatalog.swift` and `NodeCategory.swift` are the
-  source of truth. Add Node groups: In & Out, Effects, Time, Spectral, Wavetable, Routing, Modulation,
-  Custom.
-- **Schema version 10.** Every default or behaviour change to a shipped node comes with a frozen
+- **V2 is under way.** Phase 1 (schema 12: `Node.pinnedParameters`, modulators as `.modulation` custom
+  nodes, [D-083](./DECISIONS.md)) and Phase 2 slices 2a–2e-2 are merged: the Right Inspector with
+  Pin-to-Card, static cards with no P1/P2 flips, modulation from the Inspector, the Active Mods Dock,
+  the Modulation Studio, and Modulator Taps (Tap Audio From, loops refused at edit time). Next is 2e-3,
+  the `.bakemod` library. The table is in [`BAKE_V2_ROADMAP.md`](./BAKE_V2_ROADMAP.md), Phase 2.
+- **75 node kinds in Add Node**, plus `custom`, `customInput`, `customOutput` and `stepSwitchFanOut`
+  (a legacy kind that keeps saved Switches working). `NodeCatalog.swift` and `NodeCategory.swift` are
+  the source of truth.
+- **Schema version 12.** Every default or behaviour change to a shipped node comes with a frozen
   default in `BakeGraph/Model/ProjectMigration.swift`, so saved documents never change sound.
-- **Recently added** (2026-10-30 to 11-01, recorded in `reports/2026-11-03-claude-november-nodes`): Compressor, Limiter, OTFT Compressor (GPU),
-  Frequency Shifter, Delay, Convolver, Reverb, Utility, Random, Sample & Hold, Generator, Transient
-  Detector, Feature Follower. The Switch became many-in/one-out.
-- **Recently upgraded** (the RAW pass): multicore (`BakeRender/Parallel.swift`), up to 256×
-  oversampling, zero-phase options, lookahead, and much larger ceilings on Filters, Dual Filter, Redux,
-  Flanger, Phaser, Chorus, Sub-Harmonic, Pitch Follower, Adaptive Clipping, Vocoder and Spectral
-  Resynthesis (opt-in GPU oscillator bank). Each was pinned by golden hashes first.
-- **Built in the last two weeks:**
-  - Custom Nodes: Group Selection ⌘G, Ungroup, Edit Inside, named ports, promoted controls,
-    `.bakenode` files and a library.
-  - Feedback loops and Make Feedback Group ⌥⌘G.
-  - Looper Repeat mode, and Envelopes that repeat when unwired.
-  - M6 hardening: requirements coverage, edge cases, Locate…, Collect Files, VoiceOver and keyboard.
+  `ModulationGoldenTests` fingerprints the default patches.
+- **Fractal Filter runs on the CPU** since 2026-12-29 ([D-084](./DECISIONS.md)): Metal's `sin`/`pow`
+  gave different bits on different GPUs. Sound-affecting GPU math must be bit-identical across GPU
+  families, or move to the CPU.
+- **Known test gap:** on macOS 27.2 the XCUITests that drag (diamond drops, pin wiring, sliders) fail
+  on every branch, because synthesized drags don't reach the app. Menu items are found by title,
+  because SwiftUI menu identifiers aren't exposed there.
 
 ## Rules that never bend
 
@@ -89,16 +87,9 @@ Testing tests the spec requires; they run on the Mac later.
 
 ## Your tasks
 
-Every section of the open-node spec (1–12) is built and merged, but **V1 isn't finished**. The owner's list is [Items That Need To Be Addressed Before V1](Items%20That%20Need%20To%20Be%20Addressed%20Before%20V1.md):
-
-- the **Batch node family** (approved spec: `new_nodes/Batch Node Family.md`; needs a clip-list signal and a Bake that writes one file per clip first);
-- **Spectral Painting** (no spec yet; needs a design session with the owner);
-- Add Node **sub-groups and search**;
-- a clearer **Feedback** node (separate Send and Out pins);
-- the **app icon** (the owner is making the art);
-- open-source preparation: the license, a public wiki, one wiki page per node.
-
-Don't start any of these without a task from the owner. Ask, or take the task you were given.
+V1 shipped (1.0.0), and V2 is built in slices, each specced and planned with the owner in `docs/v2/specs/`
+and `docs/v2/plans/`. Don't start a slice, a node or an infrastructure change without a task from the
+owner. Ask, or take the task you were given.
 
 Kinds of work that fit a cloud session, when the owner asks:
 
@@ -131,9 +122,8 @@ Past review failures to avoid:
 
 ## Where things are explained
 
-The wiki in the owner's knowledge base (`BAKE_DOCS/wiki/`) describes the code as of `6d6a755`
-(2026-11-03): architecture, one page per package, flows, concepts and the node catalog, including the
-November nodes above.
+For V2: `docs/v2/` and the code. The V1 wiki in the frozen archive (`BAKE_DOCS/wiki/`) describes the
+code as of `6d6a755` (2026-11-03) and is reference only.
 
 ---
 
