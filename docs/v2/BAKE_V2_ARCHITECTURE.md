@@ -178,7 +178,7 @@ Part III: Engine Integration, Testing Contract & Phased Roadmap
 
 Data Model & Engine Compatibility (`BakeCore`)
 
-- **Schema & Migrations (`ProjectFile.currentSchemaVersion`):** v1.0.0 ships at **schema 10**. v2.0 bumps the schema cleanly via `ProjectMigration` with frozen defaults so saved v1 `.bake` files never change sound:
+- **Schema & Migrations (`ProjectFile.currentSchemaVersion`):** v1.0.0 ships at **schema 11**; V2 is at **schema 12**. V2 bumps the schema via `ProjectMigration` with frozen defaults so saved v1 `.bake` files never change sound:
     - **Node.pinnedParameters: [ParameterID]:** Populated from legacy `role: .macro` controls when migrating v1 `.bake` files; newly created v2 nodes start clean.
     - **ML Provenance Fields:** ML nodes serialize `modelID` and `weightHash` in `project.json` and embedded WAV workflow chunks.
 - **Custom Modulators as CustomNodeDefinition:** Saved and active modulators reuse `CustomNodeDefinition` (flagged `kind: .modulation` with `.control` ports). `Macro` nodes inside the pop-out automatically surface as top-level dials in the Right Inspector.

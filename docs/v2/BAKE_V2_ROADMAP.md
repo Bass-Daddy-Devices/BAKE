@@ -7,7 +7,7 @@ Every v2.0 milestone adheres to BAKE’s core invariants:
 
 - **100% Offline & Local:** Zero network calls inside `BakeCore`; all CoreML (`.mlmodelc`), `SoundAnalysis`, and `mlx-swift` inference runs locally on Apple Silicon (ANE / Metal / CPU).
 - **Bit-Exact Determinism & Chunk Invariance (`chunkFrames = 777`):** Randomness uses counter-based `hash(seed, index)`; whole-file analyzers run once over the upstream `BufferPool` buffer and slice `[frameOffset ..< frameOffset + count]`.
-- **Saved Sound Never Changes (`ProjectMigration`):** Schema bumps (Schema 10 → 11+) use frozen defaults and `ModulationGoldenTests` fingerprints so v1.0 `.bake` files and embedded WAV patches open and render bit-identically.
+- **Saved Sound Never Changes (`ProjectMigration`):** Schema bumps (v1.0.0 is schema 11; V2 is 12) use frozen defaults and `ModulationGoldenTests` fingerprints so v1.0 `.bake` files and embedded WAV patches open and render bit-identically.
 
 ---
 
