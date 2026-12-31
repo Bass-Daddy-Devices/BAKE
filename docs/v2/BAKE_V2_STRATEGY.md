@@ -6,7 +6,7 @@ On macOS 26+ (Apple Silicon), you have two strong native runtimes that serve dif
 
 |Runtime|Best Fit in BAKE V2|Zero-Copy & Memory|Determinism & Trade-offs|
 |---|---|---|---|
-|**Metal 4 ML Passes (****MTLTensor****) / Core ML**|Fixed-architecture inference: stem separation, denoising, neural codecs, pitch/feature extractors|Metal 4 dispatches Core ML–converted models directly on the GPU timeline using `MTLTensor`, sharing the same `MTLDevice` and unified memory pool as `BakeGPU`.|Avoid ANE (`all`) if you need cross-chip bit-exactness, as ANE float16/int8 paths can vary slightly by chip generation. Pinning GPU/Metal FP32 or deterministic Metal 4 passes gives the tightest reproducibility.|
+|**Metal 4 ML Passes (`MTLTensor`) / Core ML**|Fixed-architecture inference: stem separation, denoising, neural codecs, pitch/feature extractors|Metal 4 dispatches Core ML–converted models directly on the GPU timeline using `MTLTensor`, sharing the same `MTLDevice` and unified memory pool as `BakeGPU`.|Avoid ANE (`all`) if you need cross-chip bit-exactness, as ANE float16/int8 paths can vary slightly by chip generation. Pinning GPU/Metal FP32 or deterministic Metal 4 passes gives the tightest reproducibility.|
 |**MLX Swift**|Dynamic shapes, generative/diffusion nodes, and **bake-time micro-training** (gradient computation)|Built natively around Apple Silicon unified memory with zero-copy CPU/GPU arrays and lazy graph fusion; loads `.safetensors` directly without Core ML's `.mlmodelc` compilation tax.|Pure Swift 6 + Metal integration; requires explicit seeded RNG (`MLXRandom.seed`) and careful FP32 enforcement for golden-hash parity.|
 
 **Recommended call:** Standardize on **MLX Swift** if you want dynamic audio lengths, `.safetensors` portability, and offline training-in-a-node—or pair **Metal 4 ML passes** for static encoder/decoder models with **MLX Swift** for dynamic/trainable nodes.
@@ -23,7 +23,7 @@ Protecting BAKE's Core Invariants
 
 BAKE V1 ships as a ~6.5 MB DMG under the MIT License. Shipping raw model weights inside the app bundle would blow up the binary and create licensing landmines.
 
-- **On-demand Model Registry (****BakeSession****):** Keep the app bundle lean. Store downloaded weights in `~/Library/Application Support/BAKE/Models/<model-id>/<sha256>/`. When a user drops an ML node onto the canvas for the first time, the card shows a download state (similar to missing audio files on the `Audio` card) with size, license, and SHA-256 verification.
+- **On-demand Model Registry (`BakeSession`):** Keep the app bundle lean. Store downloaded weights in `~/Library/Application Support/BAKE/Models/<model-id>/<sha256>/`. When a user drops an ML node onto the canvas for the first time, the card shows a download state (similar to missing audio files on the `Audio` card) with size, license, and SHA-256 verification.
 - **Protecting "Saved Sound Never Changes":** Every ML node must serialize its exact `modelID` and `weightHash` in `project.json` (and in the embedded WAV workflow chunk). Never silently overwrite weights with a "v2" checkpoint—new checkpoints ship as new selectable model versions so old `.bake` files always reproduce their original sound.
 - **MIT License hygiene:** Many popular audio ML models carry GPL, CC-BY-NC, or research-only weight licenses, which conflict with BAKE's MIT + commercial Gumroad distribution. Split models into two buckets:
     1. **Official BAKE Model Packs:** Strictly permissive weights (MIT, Apache-2.0, BSD, CC0) listed in `THIRD_PARTY_NOTICES.md`.
@@ -54,9 +54,9 @@ To clear BAKE's RAW bar ("no real-time ports"), every ML node should exploit off
 
 Follow BAKE's existing contributor workflow (`infra:` commit first, then one node per branch):
 
-1. **Phase 0 —** **BakeML** **Infrastructure RFC:** Add the `BakeML` target, `ModelRegistry` (download, SHA-256 verify, local cache), `RenderEngine` memory-budget hooks, and a tiny synthetic test model (~50 KB) committed to `Tests/Fixtures/` so `swift test --package-path BakeCore` runs fast and offline in CI with zero network calls.
+1. **Phase 0 — BakeML Infrastructure RFC:** Add the `BakeML` target, `ModelRegistry` (download, SHA-256 verify, local cache), `RenderEngine` memory-budget hooks, and a tiny synthetic test model (~50 KB) committed to `Tests/Fixtures/` so `swift test --package-path BakeCore` runs fast and offline in CI with zero network calls.
 2. **Phase 1 — Ship One Flagship Static Node:** Build a **Neural Stem Splitter** or **Neural Feature Follower** end-to-end. Use it to shake out progress reporting (1% steps during multi-pass inference), cancellation (`⌘.`), and unified-memory buffer handoffs back into `BakeDSP`/`BakeGPU`.
 3. **Phase 2 — Adapt the 7 Required Tests for ML:** Keep all 7 tests mandatory, with two ML-specific patterns:
-    - **Unit tests (****swift test****)** run against the tiny deterministic fixture model to verify chunk invariance, finite extremes, modulation response, and graph wiring in seconds.
+    - **Unit tests (`swift test`)** run against the tiny deterministic fixture model to verify chunk invariance, finite extremes, modulation response, and graph wiring in seconds.
     - **Integration/Golden tests** run on real downloaded weights (tagged for local/release verification) to lock output fingerprints per model hash.
 4. **Phase 3 — Unlock Dynamic & Trainable Nodes:** Introduce MLX-backed latent resynthesis and bake-time micro-training nodes once the model cache, memory budgeting, and cancellation paths are battle-tested.
