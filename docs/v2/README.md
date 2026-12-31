@@ -6,10 +6,11 @@ and is on-demand reference only.
 
 ## What's here
 
-- `DECISIONS.md` — decisions with reasons (note D-081 MIT superseding D-080/D-065).
+- `DECISIONS.md` — decisions with reasons, newest first (note D-081 MIT superseding D-080/D-065, and D-084 moving Fractal Filter's mask to the CPU).
 - `BAKE_V2_STRATEGY.md` + `BAKE_V2_ARCHITECTURE.md` — what V2 is and how it fits together.
-- `BAKE_V2_ROADMAP.md` — scope and phases.
-- `HANDOFF.md` — setup/verify handoff, with the V1 node-status table appended.
+- `BAKE_V2_ROADMAP.md` — scope and phases, with the Phase 2 progress table.
+- `specs/` and `plans/` — the approved design and the task plan for each slice, dated.
+- `HANDOFF.md` — setup/verify handoff and current state, with the V1 node-status table appended.
 
 ## The frozen archive
 
